@@ -315,8 +315,14 @@ Erst mal wird **nur der Sockel** gebaut (4 hoch), und es wird **nur dafür** her
    - Nach dem Abschnitt **baut er das Erd-Gerüst wieder ab** (nur Erde, die über dem Abschnitt herausschaut und wo laut
      Bauplan nichts hingehört). Dabei darf er **nur Erde** abbauen, nie den fertigen Boden. Erde unten im hohlen Sockel
      bleibt liegen. Danach schaut er nochmal nach: Fehlt doch noch etwas (z. B. ein Loch), bessert er nach.
-   - **Hängt er 10 Sekunden** (setzt keinen Block und läuft nicht), **springt er, geht 3–4 Blöcke zur Seite** und setzt
-     mit derselben Sorte neu an. Hängt er danach wieder, lässt er diese Sorte im Feld erst mal und nimmt die nächste.
+   - **Zittert er auf der Stelle** (setzt 15 Sekunden keinen Block und bleibt dabei in 3 Blöcken um dieselbe Stelle),
+     **springt er, geht 3–4 Blöcke zurück** (weg von da, wo er hinschaut) und setzt mit derselben Sorte neu an.
+     Klappt es dann wieder nicht, **springt er und geht 6–8 Blöcke zurück** und setzt nochmal neu an. Erst danach lässt er
+     diese Sorte im Feld erst mal und nimmt die nächste. Läuft er wirklich irgendwo hin, wartet er bis zu 40 Sekunden.
+     Setzt er zwischendurch wieder Blöcke, fängt das Zählen von vorne an.
+   - **Falsche Blöcke:** Steht dort, wo ein Burgblock hin soll, schon ein anderer Block (z. B. einer, den du selbst gesetzt
+     hast), baut er ihn **nicht** ab, nur Erde. Er lässt die Stelle aus (sonst zittert er dort herum) und schreibt in den Chat
+     „Falscher Block bei X Y Z“. Mach den Block weg, dann setzt er beim Nachholen den richtigen.
      Ist er mit allen Sorten der Höhe durch, fängt er **wieder von vorne an** (inzwischen haben die Blöcke oft Nachbarn,
      an die er sie setzen kann). Bringt eine ganze Runde nichts mehr, macht er erst mit der nächsten Höhe weiter.
    - **Fortschritt:** Beim Losbauen und dann **alle 5 Minuten** steht im Chat, wie viel Prozent vom Sockel fertig sind und

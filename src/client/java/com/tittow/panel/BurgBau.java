@@ -135,7 +135,10 @@ final class BurgBau {
 	private boolean schichtAngesagt;        // "Höhe ..." schon in den Chat geschrieben
 	private int slotWarte;                  // Ticks gewartet, bis der Block in Slot 6 liegt
 	private int nachbessern;                // wie oft nach dem Aufräumen schon nachgebessert wurde
-	private boolean ausgewichen;   // bei dieser Sorte schon einmal ausgewichen (beim nächsten Hängen: nächste Sorte)
+	private int ausweichVersuche;  // so oft schon ausgewichen, seit er zuletzt etwas gesetzt hat (nach 2 Mal: nächste Sorte)
+	private int ausweichWeit;      // wie weit er diesmal weggeht (3-4 oder 6-8 Blöcke)
+	private Vec3 anker;            // wo er stand, als er zuletzt etwas gesetzt hat (zittert er dort nur hin und her?)
+	private final java.util.Set<BlockPos> falscheGemeldet = new java.util.HashSet<>(); // falsche Blöcke, schon im Chat
 	private int ausweichTicks = -1; // >= 0: weicht gerade aus (springen, ein Stück weggehen)
 	private Vec3 ausweichStart;     // wo er beim Ausweichen losging
 	private final java.util.Set<Integer> leer = new java.util.HashSet<>(); // Sorten, die im Terminal wirklich alle sind
@@ -758,8 +761,9 @@ final class BurgBau {
 		leer.clear();
 		nachgecraftet.clear();
 		nachbessern = 0;
-		ausgewichen = false;
+		ausweichVersuche = 0;
 		ausweichTicks = -1;
+		falscheGemeldet.clear();
 	}
 
 	private boolean enthaeltLava() {
@@ -929,12 +933,13 @@ final class BurgBau {
 			return;
 		}
 		baut = true;
-		ausgewichen = false; // neue Sorte: beim nächsten Hängen darf er wieder erst ausweichen
+		ausweichVersuche = 0; // neue Sorte: beim nächsten Hängen darf er wieder erst ausweichen
 		aufpassTicks = 0;
 		stillstand = 0;
 		letzterRest = rest;
 		passStartRest = rest;
 		letztePos = p.position();
+		anker = p.position();
 		warte = 40; // Baritone braucht einen Moment
 		if (!schichtAngesagt) {
 			schichtAngesagt = true;
@@ -2018,6 +2023,8 @@ final class BurgBau {
 		int breitX = Math.abs(a[0] - b[0]) + 1, laengeZ = Math.abs(a[1] - b[1]) + 1;
 		final int schicht = y, sorte = index;
 		final BlockState soll = plan.zustaende[index];
+		falscheMelden(f, soll);
+		final net.minecraft.world.level.Level welt = Minecraft.getInstance().level;
 		return BaritoneRahmen.planBauen("Tittow Burg", ecke, breitX, 1, laengeZ, (wx, wy, wz) -> {
 			if (wy != tor.getY() + schicht) {
 				return null;
@@ -2030,8 +2037,48 @@ final class BurgBau {
 			if (!gehoert(px, pz) || !imFeld(f, px, pz)) {
 				return null; // das Innere der Burg bleibt frei (innen: nur die Gruppe, die gerade dran ist)
 			}
-			return plan.index(px, schicht, pz) == sorte ? soll : null;
+			if (plan.index(px, schicht, pz) != sorte) {
+				return null;
+			}
+			// steht dort ein falscher Block (nicht Erde), kann er ihn nicht abbauen: auslassen, sonst zittert er dort herum
+			return welt != null && falsch(welt.getBlockState(new BlockPos(wx, wy, wz)), soll) ? null : soll;
 		});
+	}
+
+	/** Ein Block, der dort nicht hingehört und den er nicht abbauen darf (alles außer Luft, Wasser, Gras, Erde und dem richtigen). */
+	private static boolean falsch(BlockState ist, BlockState soll) {
+		return !ist.isAir() && !ist.canBeReplaced() && ist.getFluidState().isEmpty() && !ist.is(Blocks.DIRT)
+				&& !ist.is(soll.getBlock());
+	}
+
+	/** Sagt im Chat (einmal je Stelle), wo im Feld ein falscher Block steht, wo eigentlich die aktuelle Sorte hin soll. */
+	private void falscheMelden(int[] f, BlockState soll) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level == null || mc.player == null) {
+			return;
+		}
+		int neu = 0;
+		for (int pz = f[1]; pz <= f[3]; pz++) {
+			for (int px = f[0]; px <= f[2]; px++) {
+				if (plan.index(px, y, pz) != index || !gehoert(px, pz) || !imFeld(f, px, pz)) {
+					continue;
+				}
+				int[] w = Burgvorschau.welt(tor, vorne, px + Bauplan.VERSATZ, pz + Bauplan.VERSATZ);
+				BlockPos b = new BlockPos(w[0], tor.getY() + y, w[1]);
+				BlockState ist = mc.level.getBlockState(b);
+				if (!falsch(ist, soll) || !falscheGemeldet.add(b)) {
+					continue;
+				}
+				if (++neu <= 3) {
+					chat(mc.player, "§eFalscher Block§r bei " + b.getX() + " " + b.getY() + " " + b.getZ() + ": "
+							+ ist.getBlock().getName().getString() + " statt " + soll.getBlock().getName().getString()
+							+ ". Den baut er nicht ab, mach ihn bitte weg, dann setzt er dort später den richtigen.");
+				}
+			}
+		}
+		if (neu > 3) {
+			chat(mc.player, "§eUnd noch " + (neu - 3) + " falsche Blöcke mehr§r in diesem Feld.");
+		}
 	}
 
 	/** Wie viele Stellen der aktuellen Sorte im aktuellen Feld (ohne Feld: in der ganzen Schicht) noch nicht stimmen. */
@@ -2143,30 +2190,25 @@ final class BurgBau {
 	}
 
 	/**
-	 * Alle 10 Sekunden: hat er einen Block gesetzt? Wenn nicht und er auch nicht läuft, hängt er: dann diese Sorte
-	 * erst mal lassen und mit der nächsten weitermachen (in der nächsten Runde kommt sie nochmal dran).
-	 * Läuft er nur herum, ohne etwas zu setzen, gilt er nach einer Minute auch als hängend.
-	 */
-	/**
-	 * Ausweichen nach dem Hängen: springen, dann 3-4 Blöcke weg zu einer freien Stelle gehen (höchstens 6 Sekunden)
-	 * und mit derselben Sorte neu ansetzen.
+	 * Ausweichen nach dem Hängen: springen, dann ein Stück zurück zu einer freien Stelle gehen und mit derselben Sorte
+	 * neu ansetzen. Beim 1. Mal 3-4 Blöcke (höchstens 6 Sekunden), beim 2. Mal 6-8 Blöcke (höchstens 10 Sekunden).
 	 */
 	private void ausweichen(Minecraft mc, LocalPlayer p) {
 		ausweichTicks++;
 		boolean springen = ausweichTicks <= 4 || (ausweichTicks >= 40 && ausweichTicks <= 44);
 		mc.options.keyJump.setDown(springen);
 		if (ausweichTicks == 8) {
-			BlockPos ziel = ausweichZiel(mc, p);
+			BlockPos ziel = ausweichZiel(mc, p, ausweichWeit);
 			if (ziel != null) {
 				BaritoneRahmen.befehl("goto " + ziel.getX() + " " + ziel.getY() + " " + ziel.getZ());
-			} else { // keine freie Stelle gefunden: einfach in eine Richtung
-				double w = p.getRandom().nextInt(8) * Math.PI / 4;
-				BaritoneRahmen.befehl("goto " + (p.getBlockX() + (int) Math.round(Math.cos(w) * 4)) + " "
-						+ (p.getBlockZ() + (int) Math.round(Math.sin(w) * 4)));
+			} else { // keine freie Stelle gefunden: einfach rückwärts (weg von da, wo er hinschaut)
+				double w = Math.toRadians(p.getYRot() + 90 + 180);
+				BaritoneRahmen.befehl("goto " + (p.getBlockX() + (int) Math.round(Math.cos(w) * ausweichWeit)) + " "
+						+ (p.getBlockZ() + (int) Math.round(Math.sin(w) * ausweichWeit)));
 			}
 		}
-		boolean weg = ausweichTicks > 20 && p.position().distanceTo(ausweichStart) >= 3.0;
-		if (ausweichTicks < 120 && !weg) {
+		boolean weg = ausweichTicks > 20 && p.position().distanceTo(ausweichStart) >= ausweichWeit - 1;
+		if (ausweichTicks < (ausweichWeit > 4 ? 200 : 120) && !weg) {
 			return;
 		}
 		mc.options.keyJump.setDown(false);
@@ -2182,18 +2224,25 @@ final class BurgBau {
 		stillstand = 0;
 		letzterRest = rest(mc);
 		letztePos = p.position();
+		anker = p.position();
 		warte = 40;
 	}
 
-	/** Eine freie Stelle 3-4 Blöcke entfernt, auf der er stehen kann (Boden fest, Füße und Kopf frei). */
-	private BlockPos ausweichZiel(Minecraft mc, LocalPlayer p) {
+	/**
+	 * Eine freie Stelle etwa "weit" Blöcke entfernt, auf der er stehen kann (Boden fest, Füße und Kopf frei).
+	 * Zuerst rückwärts (weg von da, wo er hinschaut), dann schräg nach hinten, zur Seite, und erst zuletzt nach vorne.
+	 */
+	private BlockPos ausweichZiel(Minecraft mc, LocalPlayer p, int weit) {
 		BlockPos hier = p.blockPosition();
-		int anfang = p.getRandom().nextInt(8);
-		for (int abstand = 4; abstand >= 3; abstand--) {
-			for (int k = 0; k < 8; k++) {
-				double w = ((anfang + k) % 8) * Math.PI / 4;
+		// Richtung 0..7 in 45°-Schritten (0 = +x); "hinten" ist gegenüber der Blickrichtung
+		double blick = Math.toDegrees(Math.atan2(Math.cos(Math.toRadians(p.getYRot())), -Math.sin(Math.toRadians(p.getYRot()))));
+		int hinten = Math.floorMod((int) Math.round(blick / 45.0) + 4, 8);
+		int[] reihe = { 0, 1, -1, 2, -2, 3, -3, 4 };
+		for (int abstand = weit; abstand >= Math.max(3, weit - 2); abstand--) {
+			for (int k : reihe) {
+				double w = Math.floorMod(hinten + k, 8) * Math.PI / 4;
 				int dx = (int) Math.round(Math.cos(w) * abstand), dz = (int) Math.round(Math.sin(w) * abstand);
-				for (int dy : new int[] { 0, 1, -1 }) {
+				for (int dy : new int[] { 0, 1, -1, 2, -2 }) {
 					BlockPos f = hier.offset(dx, dy, dz);
 					if (mc.level.getBlockState(f).isAir() && mc.level.getBlockState(f.above()).isAir()
 							&& !mc.level.getBlockState(f.below()).getCollisionShape(mc.level, f.below()).isEmpty()) {
@@ -2205,39 +2254,56 @@ final class BurgBau {
 		return null;
 	}
 
+	/**
+	 * Alle 5 Sekunden: hat er einen Block gesetzt? Wenn nicht, schaut er, ob er wirklich irgendwo hinläuft oder nur auf
+	 * der Stelle hin und her zittert (bleibt in 3 Blöcken um die Stelle, wo er zuletzt etwas gesetzt hat).
+	 * Zittern: nach 15 Sekunden ohne Block ausweichen. Läuft er wirklich, bekommt er bis zu 40 Sekunden.
+	 * 1. Mal: springen, 3-4 Blöcke zurück, neu ansetzen. 2. Mal: springen, 6-8 Blöcke zurück, neu ansetzen.
+	 * Klappt es dann immer noch nicht: diese Sorte erst mal lassen (kommt in der nächsten Runde nochmal dran).
+	 */
 	private void aufpassen(Minecraft mc) {
-		if (++aufpassTicks % 200 != 0) {
+		if (++aufpassTicks % 100 != 0) {
 			return;
 		}
 		LocalPlayer p = mc.player;
 		int rest = rest(mc);
 		Vec3 pos = p.position();
-		boolean laeuft = letztePos != null && pos.distanceTo(letztePos) > 2.0;
 		letztePos = pos;
+		if (anker == null) {
+			anker = pos;
+		}
 		if (rest < letzterRest) {
 			letzterRest = rest;
 			stillstand = 0;
+			ausweichVersuche = 0; // es geht wieder: beim nächsten Hängen fängt er wieder mit kurzem Ausweichen an
+			anker = pos;
 			fortschrittInRunde = true;
 			fortschrittImFeld = true;
 			return;
 		}
 		stillstand++;
-		boolean baut = mc.gameMode != null && mc.gameMode.isDestroying();
-		if ((laeuft || baut) && stillstand < 6) {
-			return; // unterwegs zur nächsten Stelle
+		boolean zittert = pos.distanceTo(anker) < 3.0;
+		if (!zittert) {
+			anker = pos; // ist woanders hingelaufen: ab hier neu schauen
+		}
+		boolean abbauen = mc.gameMode != null && mc.gameMode.isDestroying();
+		if (zittert ? stillstand < 3 : (stillstand < 8 || abbauen && stillstand < 12)) {
+			return; // gleich setzt er was, oder er ist unterwegs zur nächsten Stelle
 		}
 		BaritoneRahmen.befehl("stop");
 		this.baut = false;
-		if (!ausgewichen) {
-			// erst mal springen, 3-4 Blöcke zur Seite gehen und mit derselben Sorte neu ansetzen
-			ausgewichen = true;
+		if (ausweichVersuche < 2) {
+			// springen, ein Stück zurückgehen und mit derselben Sorte neu ansetzen (beim 2. Mal weiter weg)
+			ausweichVersuche++;
+			ausweichWeit = ausweichVersuche == 1 ? 4 : 8;
 			ausweichTicks = 0;
 			ausweichStart = pos;
 			System.out.println("[Tittow Panel] Bauen: hängt bei " + new ItemStack(item).getHoverName().getString() + " in Höhe " + y
-					+ " (noch " + rest + "), springt, geht ein Stück weg und setzt neu an");
+					+ " (noch " + rest + (zittert ? ", zittert auf der Stelle" : "") + "), springt, geht " + ausweichWeit
+					+ " Blöcke zurück und setzt neu an");
 			return;
 		}
-		ausgewichen = false;
+		ausweichVersuche = 0;
 		sorteNr++;
 		geholt = false;
 		warte = 10;
