@@ -252,7 +252,7 @@ Gebaut werden die Außenmauer, die 4 Ecktürme, die Mauertürme und das Tor, von
    So baut er sich pro Turm nur einmal hoch. Vor dem Sprung wartet er, bis er **9 Herzen** hat, denn der tiefste Sprung
    (von den großen Ecktürmen) kostet ohne Federfall bis zu 7,5 Herzen. Hat er nach 2 Minuten nicht genug Leben oder findet
    er keinen Landeplatz, nimmt er als Notlösung eine Erd-Treppe (die baut er am Ende wieder ab).
-   Zum Hochkommen benutzt er Erde (Slot 5). Alle 5 Minuten steht im Chat, wie viel Prozent fertig sind und wie lange es noch dauert.
+   Zum Hochkommen benutzt er Erde (Slot 2). Alle 5 Minuten steht im Chat, wie viel Prozent fertig sind und wie lange es noch dauert.
 3. **Nachholen:** Was er nicht erreicht hat, versucht er oben angekommen nochmal (bis zu 3 Durchgänge).
 4. **Aufräumen:** Zum Schluss baut er seine Gerüst-Erde wieder ab und bessert Löcher nach.
 
@@ -297,7 +297,7 @@ Erst mal wird **nur der Sockel** gebaut (4 hoch), und es wird **nur dafür** her
    In jedem Feld baut er **bis zu 5 Blocksorten gleichzeitig** (die häufigsten zuerst), dann die nächsten, und das Feld
    bis zu 3 Mal, solange es etwas bringt. Bleibt in einer Schicht etwas übrig, geht er die Felder nochmal durch.
    Die Sorten holt er aus dem Funk-Terminal, **höchstens 5 Stapel auf einmal** je Sorte, und legt sie in die Hotbar:
-   **Slot 6, Slot 3, Slot 4, Slot 7 und Slot 5** (Slot 5 nur, solange er keine Erde braucht, siehe unten).
+   **Slot 6, Slot 3, Slot 4, Slot 7 und Slot 5**. Die Erde fürs Gerüst liegt in Slot 2 (siehe unten).
    Schaufel, Spitzhacke und die Virtuelle Werkbank kommen dafür ins Inventar.
    Liegt in Slot 3 oder 4 noch ein Werkzeug, lässt er den Platz in Ruhe und baut mit weniger Sorten auf einmal.
    Baritone startet erst, wenn die Blöcke **wirklich in ihren Plätzen** liegen. Kommt eine Sorte nicht hinein, baut er
@@ -317,12 +317,11 @@ Erst mal wird **nur der Sockel** gebaut (4 hoch), und es wird **nur dafür** her
    - Baritone bekommt beim Bauen **mehr Zeit zum Wegrechnen**. Ein **blauer** Weg heißt: er rechnet noch. Ein **roter**
      Weg ist fertig. So springt er seltener zwischen zwei halben Wegen hin und her. Am Ende werden die alten Zeiten
      zurückgestellt.
-   - **Zum Hochbauen nimmt er Erde, aber nur wenn er sie braucht.** Normal liegen auch in **Slot 5 Baublöcke** (dann
-     baut er mit bis zu 5 Sorten gleichzeitig: Slot 6, 3, 4, 7 und 5), und die Erde wartet oben im Inventar.
-     Hängt er (setzt 15 Sekunden nichts), legt er **Erde in Slot 5** und setzt neu an, so kann er sich hochbauen oder
-     über eine Wand kommen. Im nächsten Feld bzw. in der nächsten Höhe ist Slot 5 wieder für Baublöcke da.
-     Für die Erd-Treppe nimmt er immer Erde. An den hohen Türmen (ab Höhe 50) bleibt die Erde drin, wenn er sie einmal
-     gebraucht hat. Erde holt er sich bei Bedarf aus dem Funk-Terminal.
+   - **Zum Hochbauen nimmt er Erde, die liegt in Slot 2.** Slot 5 ist für Baublöcke da (er baut also mit bis zu
+     5 Sorten gleichzeitig: Slot 6, 3, 4, 7 und 5). Erde holt er sich bei Bedarf aus dem Funk-Terminal.
+   - **Essen:** Die goldenen Karotten liegen beim Bauen oben im Inventar. Hat er Hunger (unter 18), tauscht er sie kurz
+     nach Slot 2 (die Erde kommt solange nach oben), isst sich satt und legt danach die Erde wieder nach Slot 2.
+     Was vor dem Bauen in Slot 2 lag, kommt am Ende wieder dorthin.
    - Nach dem Abschnitt **baut er das Erd-Gerüst wieder ab** (nur Erde, die über dem Abschnitt herausschaut und wo laut
      Bauplan nichts hingehört). Dabei darf er **nur Erde** abbauen, nie den fertigen Boden. Erde unten im hohlen Sockel
      bleibt liegen. Danach schaut er nochmal nach: Fehlt doch noch etwas (z. B. ein Loch), bessert er nach.

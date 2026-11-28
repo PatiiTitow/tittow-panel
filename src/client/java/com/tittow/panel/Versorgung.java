@@ -45,7 +45,15 @@ final class Versorgung {
 	boolean essen(Minecraft mc, LocalPlayer p) {
 		if (essTicks >= 0) {
 			essTicks++;
-			p.getInventory().setSelectedSlot(essSlot(p));
+			int slot = essSlot(p);
+			if (slot < 0) { // nichts mehr zum Essen in der Hotbar
+				mc.options.keyUse.setDown(false);
+				essTicks = -1;
+				p.getInventory().setSelectedSlot(alterSlot);
+				BaritoneRahmen.befehl("resume");
+				return false;
+			}
+			p.getInventory().setSelectedSlot(slot);
 			mc.options.keyUse.setDown(true);
 			boolean fertig = essTicks > 10 && !p.isUsingItem();
 			if (fertig || essTicks > 80) {
@@ -60,13 +68,40 @@ final class Versorgung {
 			}
 			return true;
 		}
-		if (p.getFoodData().getFoodLevel() >= SATT || mc.gui.screen() != null || essSlot(p) < 0) {
+		if (p.getFoodData().getFoodLevel() >= SATT || mc.gui.screen() != null) {
 			return false;
+		}
+		if (essSlot(p) < 0) {
+			// beim Bauen liegt in Slot 2 Erde und die Karotten sind oben im Inventar: zum Essen kurz nach Slot 2 holen
+			// (die Erde kommt dafür nach oben; der Burgbau legt sie danach wieder nach Slot 2)
+			return karottenHolen(mc, p); // true: gerade getauscht, nächsten Tick wird gegessen
 		}
 		BaritoneRahmen.befehl("pause");
 		alterSlot = p.getInventory().getSelectedSlot();
 		essTicks = 0;
 		return true;
+	}
+
+	private int karottenWarte;
+
+	/** Goldene Karotten von oben aus dem Inventar nach Slot 2 tauschen (höchstens jede Sekunde einmal versuchen). */
+	private boolean karottenHolen(Minecraft mc, LocalPlayer p) {
+		if (karottenWarte > 0) {
+			karottenWarte--;
+			return false;
+		}
+		karottenWarte = 20;
+		if (p.containerMenu != p.inventoryMenu || mc.gameMode == null) {
+			return false;
+		}
+		Inventory inv = p.getInventory();
+		for (int i = Inventory.getSelectionSize(); i < 36; i++) {
+			if (inv.getItem(i).is(Items.GOLDEN_CARROT)) {
+				mc.gameMode.handleContainerInput(p.inventoryMenu.containerId, i, ESSEN_SLOT, ContainerInput.SWAP, p);
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Slot 2, wenn dort Essen liegt, sonst anderes Essen in der Hotbar (nie Slot 9). -1 = nichts da. */

@@ -38,7 +38,7 @@ final class BurgBau {
 	private enum Zweck { KEINS, ZAEHLEN, HOLEN, HOLEN_ERDE, ABLEGEN }
 
 	/** Slot 5 (die Axt): solange gebaut wird, liegt dort Erde zum Hochbauen. */
-	static final int GERUEST_SLOT = 4;
+	static final int GERUEST_SLOT = 1; // Slot 2: Erde fürs Gerüst (die goldenen Karotten liegen dann im Inventar)
 	/** So weit über dem Abschnitt wird am Ende noch nach Gerüst-Erde gesucht. */
 	private static final int GERUEST_HOEHE = 6;
 
@@ -66,13 +66,13 @@ final class BurgBau {
 	private int holVorher;
 	private final java.util.Set<Integer> geholt = new java.util.HashSet<>();    // Sorten, die vor diesem Durchgang schon aus dem Terminal geholt wurden
 	private final java.util.Set<Integer> lagerLeer = new java.util.HashSet<>(); // Sorten, von denen im Terminal gerade nichts kam
-	/** Die Sorten, die gerade zusammen gebaut werden (je eine in Platz 6, 3, 4 und 7), die erste ist "index". */
+	/** Die Sorten, die gerade zusammen gebaut werden (je eine in Platz 6, 3, 4, 7 und 5), die erste ist "index". */
 	private List<Integer> bauGruppe = new ArrayList<>();
 	private int gruppeEnde;    // nach diesem Durchgang geht es bei sorten[gruppeEnde] weiter
-	/** Hotbar-Plätze für Baublöcke: Slot 6, dann Slot 3, 4, 7 und 5 (wenn dort kein Werkzeug liegt; 5 nur ohne Erde-Bedarf). */
-	private static final int[] BAU_SLOTS = { Versorgung.ERDE_SLOT, 2, 3, 6, GERUEST_SLOT };
+	/** Hotbar-Plätze für Baublöcke: Slot 6, dann Slot 3, 4, 7 und 5 (wenn dort kein Werkzeug liegt). */
+	private static final int[] BAU_SLOTS = { Versorgung.ERDE_SLOT, 2, 3, 6, 4 };
 	private boolean erdeGeholt; // Gerüst-Erde schon geholt (nicht endlos nochmal)
-	private Item werkzeugIn5;   // was vor dem Bauen in Slot 5 lag (kommt am Ende zurück)
+	private Item werkzeugIn5;   // was vor dem Bauen im Erde-Platz (Slot 2) lag, z. B. die Karotten (kommt am Ende zurück)
 	private int passStartRest;  // wie viele von der Sorte beim Start des Auftrags fehlten
 	private boolean fortschrittInRunde; // hat die aktuelle Runde durch die Sorten etwas gebracht?
 	private int runde;          // wievielte Runde in dieser Schicht
@@ -772,7 +772,6 @@ final class BurgBau {
 		ausweichTicks = -1;
 		hochVersucht.clear();
 		vorFeldVergessen();
-		erdeNoetig = false; // Slot 5 erst mal für Baublöcke
 	}
 
 	private boolean enthaeltLava() {
@@ -1016,9 +1015,6 @@ final class BurgBau {
 	/** Nächste Höhe (oder oben angekommen: Übersprungenes nachholen bzw. Abschnitt fertig). */
 	private void naechsteSchicht(Minecraft mc, LocalPlayer p) {
 		vorFeldVergessen();
-		if (turm < 0) {
-			erdeNoetig = false;
-		}
 		runde = 0;
 		fortschrittInRunde = false;
 		feld = null;
@@ -1498,7 +1494,6 @@ final class BurgBau {
 			abstiegEnde(mc, p, true);
 			return;
 		}
-		erdeNoetig = true; // für die Erd-Treppe braucht er Erde in Slot 5
 		if (!geruestErde(mc, p)) {
 			return; // holt gerade Erde aus dem Funk-Terminal
 		}
@@ -1672,9 +1667,6 @@ final class BurgBau {
 				vorFeldNr = feldNr;
 			} else {
 				vorFeldVergessen();
-			}
-			if (turm < 0) {
-				erdeNoetig = false; // neues Feld: Slot 5 wieder für Baublöcke, Erde erst wieder, wenn er sie braucht
 			}
 		}
 		feld = null;
@@ -1882,27 +1874,14 @@ final class BurgBau {
 	// ---- Erde fürs Gerüst (Hochbauen) ----------------------------------------------------------
 
 	/**
-	 * Erde ist nur dann in Slot 5, wenn er sie gerade braucht (erdeNoetig): beim Hängen (dann baut er sich hoch oder
-	 * über eine Wand) und für die Erd-Treppe. Sonst liegen in Slot 5 Baublöcke, und die Erde wartet oben im Inventar.
-	 */
-	private boolean erdeNoetig;
-
-	/**
-	 * Hält Slot 5 voll mit Erde, wenn er sie braucht, damit Baritone sich damit hochbauen kann. Was dort lag, kommt
-	 * solange nach oben ins Inventar. Sonst nur Erde im Inventar bereithalten. false = holt gerade Erde aus dem Terminal.
+	 * Hält Slot 2 voll mit Erde, damit Baritone sich damit hochbauen kann. Was dort lag (die goldenen Karotten), kommt
+	 * nach oben ins Inventar; zum Essen holt die Versorgung sie kurz wieder. false = holt gerade Erde aus dem Terminal.
 	 */
 	private boolean geruestErde(Minecraft mc, LocalPlayer p) {
 		Inventory inv = p.getInventory();
 		ItemStack in5 = inv.getItem(GERUEST_SLOT);
-		if (!erdeNoetig) {
-			// Slot 5 ist gerade ein Platz für Baublöcke: nur dafür sorgen, dass Erde im Inventar bereitliegt
-			if (FunkTerminal.anzahl(p, Items.DIRT) == 0 && !erdeGeholt) {
-				erdeGeholt = true;
-				zweck = Zweck.HOLEN_ERDE;
-				terminal.holen(mc, Items.DIRT, 128);
-				return false;
-			}
-			return true;
+		if (in5.is(Items.GOLDEN_CARROT) && p.getFoodData().getFoodLevel() < 18) {
+			return true; // er will gleich essen: die Karotten erst mal in Slot 2 lassen
 		}
 		if (in5.is(Items.DIRT) && in5.getCount() >= 16) {
 			return true;
@@ -2326,9 +2305,6 @@ final class BurgBau {
 	private List<Integer> bauSlots(LocalPlayer p) {
 		List<Integer> l = new ArrayList<>();
 		for (int s : BAU_SLOTS) {
-			if (s == GERUEST_SLOT && erdeNoetig) {
-				continue; // Slot 5 hat gerade Erde fürs Gerüst
-			}
 			ItemStack st = p.getInventory().getItem(s);
 			if (s == Versorgung.ERDE_SLOT || st.isEmpty() || st.getItem() instanceof net.minecraft.world.item.BlockItem
 					|| s == 6 && Herstellen.werkbankItem(st)) {
@@ -2702,16 +2678,6 @@ final class BurgBau {
 		}
 		BaritoneRahmen.befehl("stop");
 		this.baut = false;
-		if (!erdeNoetig) {
-			// vielleicht fehlt ihm Erde zum Hochbauen oder um über eine Wand zu kommen: Slot 5 auf Erde umstellen und
-			// mit denselben Sorten neu ansetzen (eine weniger, Slot 5 hat jetzt Erde)
-			erdeNoetig = true;
-			geholt.clear();
-			warte = 10;
-			System.out.println("[Tittow Panel] Bauen: hängt bei " + gruppeNamen() + " in Höhe " + y + " (noch " + rest
-					+ "), nimmt Erde in Slot 5 und setzt neu an");
-			return;
-		}
 		if (ausweichVersuche < 2) {
 			// springen, ein Stück zurückgehen und mit derselben Sorte neu ansetzen (beim 2. Mal weiter weg)
 			ausweichVersuche++;
