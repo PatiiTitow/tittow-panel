@@ -771,6 +771,7 @@ final class BurgBau {
 		ausweichVersuche = 0;
 		ausweichTicks = -1;
 		hochVersucht.clear();
+		vorFeldVergessen();
 	}
 
 	private boolean enthaeltLava() {
@@ -839,7 +840,7 @@ final class BurgBau {
 					for (int j : bauGruppe) {
 						Item it = plan.zustaende[j].getBlock().asItem();
 						int hab = FunkTerminal.anzahl(p, it);
-						if (hab < 16 && !lagerLeer.contains(j) && fehlen(mc, j, feld) > hab) {
+						if (hab < 16 && !lagerLeer.contains(j) && fehlenHier(mc, j) > hab) {
 							index = j;
 							item = it;
 							holen(mc, p);
@@ -882,6 +883,7 @@ final class BurgBau {
 						feldNr = feldAnfang();
 						runde++;
 						fortschrittInRunde = false;
+						vorFeldVergessen();
 						continue;
 					}
 					if (offen > 0) {
@@ -924,7 +926,7 @@ final class BurgBau {
 				continue;
 			}
 			int erste = sorten.get(sorteNr);
-			if (!leer.contains(erste) && fehlen(mc, erste, feld) > 0) {
+			if (!leer.contains(erste) && fehlenHier(mc, erste) > 0) {
 				break;
 			}
 			sorteNr++;
@@ -935,7 +937,7 @@ final class BurgBau {
 		int k = sorteNr;
 		while (k < sorten.size() && neu.size() < slots.size()) {
 			int j = sorten.get(k++);
-			if (!leer.contains(j) && fehlen(mc, j, feld) > 0) {
+			if (!leer.contains(j) && fehlenHier(mc, j) > 0) {
 				neu.add(j);
 			}
 		}
@@ -943,7 +945,7 @@ final class BurgBau {
 		// erst alles holen, was fehlt (je Sorte nur einmal)
 		for (int j : neu) {
 			Item it = plan.zustaende[j].getBlock().asItem();
-			if (!geholt.contains(j) && FunkTerminal.anzahl(p, it) < Math.min(fehlen(mc, j, feld), 64)) {
+			if (!geholt.contains(j) && FunkTerminal.anzahl(p, it) < Math.min(fehlenHier(mc, j), 64)) {
 				index = j;
 				item = it;
 				holen(mc, p);
@@ -1012,6 +1014,7 @@ final class BurgBau {
 
 	/** Nächste Höhe (oder oben angekommen: Übersprungenes nachholen bzw. Abschnitt fertig). */
 	private void naechsteSchicht(Minecraft mc, LocalPlayer p) {
+		vorFeldVergessen();
 		runde = 0;
 		fortschrittInRunde = false;
 		feld = null;
@@ -1222,6 +1225,7 @@ final class BurgBau {
 
 	/** Fängt unten an: sucht die erste Stelle, an der noch etwas fehlt. */
 	private void vonVorn(Minecraft mc, LocalPlayer p) {
+		vorFeldVergessen();
 		turm = -1;
 		gruppe = 0;
 		y = von - 1;
@@ -1653,10 +1657,53 @@ final class BurgBau {
 
 	private void feldVerlassen(Minecraft mc) {
 		if (teilBau) {
-			feldRest(mc, y, feldNr);
+			int rest = feldRest(mc, y, feldNr);
+			if (vorFeldNr >= 0 && vorFeldNr != feldNr) {
+				feldRest(mc, y, vorFeldNr); // Stand vom mitgenommenen Feld auffrischen
+			}
+			// Reste dieses Feldes beim nächsten Feld gleich mitbauen (nur unten im Kreis, nicht an den Türmen)
+			if (turm < 0 && rest > 0 && feld != null) {
+				vorFeld = feld;
+				vorFeldNr = feldNr;
+			} else {
+				vorFeldVergessen();
+			}
 		}
 		feld = null;
 		feldNr++;
+	}
+
+	// ---- Reste vom letzten Feld gleich im nächsten mitbauen -------------------------------------------
+
+	private int[] vorFeld;       // das Feld davor, wenn dort noch etwas fehlt
+	private int vorFeldNr = -1;
+
+	private void vorFeldVergessen() {
+		vorFeld = null;
+		vorFeldNr = -1;
+	}
+
+	/**
+	 * Das Feld davor, wenn es direkt neben dem aktuellen liegt (gleiche Gruppe) und dort noch etwas fehlt, sonst null.
+	 * Am Feldrand fehlt oft der Nachbar zum Anbauen, der steht erst, wenn das nächste Feld gebaut ist: dann setzt er die
+	 * Reste gleich mit, statt erst nach der ganzen Runde zurückzulaufen.
+	 */
+	private int[] mitFeld() {
+		int[] v = vorFeld;
+		if (v == null || feld == null || turm >= 0 || v == feld) {
+			return null;
+		}
+		if (v.length >= 5 && feld.length >= 5 && v[4] != feld[4]) {
+			return null;
+		}
+		boolean nah = v[0] <= feld[2] + 1 && v[2] >= feld[0] - 1 && v[1] <= feld[3] + 1 && v[3] >= feld[1] - 1;
+		return nah ? v : null;
+	}
+
+	/** Wie viele Stellen der Sorte j im aktuellen Feld und in den Resten vom Feld davor noch fehlen. */
+	private int fehlenHier(Minecraft mc, int j) {
+		int[] v = mitFeld();
+		return fehlen(mc, j, feld) + (v != null ? fehlen(mc, j, v) : 0);
 	}
 
 	private void zumFeldLaufen(int[] f) {
@@ -1791,14 +1838,20 @@ final class BurgBau {
 		});
 	}
 
-	/** Welche Sorten im aktuellen Feld (in dieser Höhe) noch nicht stimmen, in der Reihenfolge der Schicht. */
+	/**
+	 * Welche Sorten im aktuellen Feld (in dieser Höhe) noch nicht stimmen, in der Reihenfolge der Schicht. Die Reste vom
+	 * Feld davor zählen mit (siehe mitFeld).
+	 */
 	private List<Integer> sortenImFeld(Minecraft mc) {
 		boolean[] fehlt = new boolean[plan.ids.length];
-		for (int z = feld[1]; z <= feld[3]; z++) {
-			for (int x = feld[0]; x <= feld[2]; x++) {
-				int i = plan.index(x, y, z);
-				if (!fehlt[i] && plan.setzbar(i) && gehoert(x, z) && imFeld(feld, x, z) && !stimmt(mc, x, z, i)) {
-					fehlt[i] = true;
+		int[] v = mitFeld();
+		for (int[] f : v != null ? new int[][] { feld, v } : new int[][] { feld }) {
+			for (int z = f[1]; z <= f[3]; z++) {
+				for (int x = f[0]; x <= f[2]; x++) {
+					int i = plan.index(x, y, z);
+					if (!fehlt[i] && plan.setzbar(i) && gehoert(x, z) && imFeld(f, x, z) && !stimmt(mc, x, z, i)) {
+						fehlt[i] = true;
+					}
 				}
 			}
 		}
@@ -2052,7 +2105,7 @@ final class BurgBau {
 		}
 		zweck = Zweck.HOLEN;
 		holVorher = FunkTerminal.anzahl(p, item);
-		int rest = fehlen(mc, index, feld); // nur diese eine Sorte
+		int rest = fehlenHier(mc, index); // nur diese eine Sorte
 		terminal.holen(mc, item, Math.min(Math.max(rest - holVorher, 64), 64 * 5)); // höchstens 5 Stapel auf einmal
 	}
 
@@ -2083,8 +2136,11 @@ final class BurgBau {
 	private boolean passStarten() {
 		// nur das aktuelle Feld (kurze Wege, weniger Hin und Her)
 		final int[] f = feld != null ? feld : new int[] { 0, 0, plan.w - 1, plan.l - 1 };
-		int[] a = Burgvorschau.welt(tor, vorne, Bauplan.VERSATZ + f[0], Bauplan.VERSATZ + f[1]);
-		int[] b = Burgvorschau.welt(tor, vorne, Bauplan.VERSATZ + f[2], Bauplan.VERSATZ + f[3]);
+		final int[] v = mitFeld(); // Reste vom Feld davor gleich mit
+		int[] u = v == null ? f
+				: new int[] { Math.min(f[0], v[0]), Math.min(f[1], v[1]), Math.max(f[2], v[2]), Math.max(f[3], v[3]) };
+		int[] a = Burgvorschau.welt(tor, vorne, Bauplan.VERSATZ + u[0], Bauplan.VERSATZ + u[1]);
+		int[] b = Burgvorschau.welt(tor, vorne, Bauplan.VERSATZ + u[2], Bauplan.VERSATZ + u[3]);
 		BlockPos ecke = new BlockPos(Math.min(a[0], b[0]), tor.getY() + y, Math.min(a[1], b[1]));
 		int breitX = Math.abs(a[0] - b[0]) + 1, laengeZ = Math.abs(a[1] - b[1]) + 1;
 		final int schicht = y;
@@ -2094,6 +2150,9 @@ final class BurgBau {
 			dabei[j] = true;
 		}
 		falscheMelden(f, dabei);
+		if (v != null) {
+			falscheMelden(v, dabei);
+		}
 		final net.minecraft.world.level.Level welt = Minecraft.getInstance().level;
 		return BaritoneRahmen.planBauen("Tittow Burg", ecke, breitX, 1, laengeZ, (wx, wy, wz) -> {
 			if (wy != tor.getY() + schicht) {
@@ -2101,10 +2160,12 @@ final class BurgBau {
 			}
 			int[] m = Burgvorschau.plan(tor, vorne, wx, wz);
 			int px = m[0] - Bauplan.VERSATZ, pz = m[1] - Bauplan.VERSATZ;
-			if (px < f[0] || px > f[2] || pz < f[1] || pz > f[3]) {
+			boolean inF = px >= f[0] && px <= f[2] && pz >= f[1] && pz <= f[3];
+			boolean inV = v != null && px >= v[0] && px <= v[2] && pz >= v[1] && pz <= v[3];
+			if (!inF && !inV) {
 				return null;
 			}
-			if (!gehoert(px, pz) || !imFeld(f, px, pz)) {
+			if (!gehoert(px, pz) || !imFeld(inF ? f : v, px, pz)) {
 				return null; // das Innere der Burg bleibt frei (innen: nur die Gruppe, die gerade dran ist)
 			}
 			int i = plan.index(px, schicht, pz);
@@ -2221,11 +2282,11 @@ final class BurgBau {
 	/** Wie viele Stellen der aktuellen Sorten (Gruppe) im aktuellen Feld (ohne Feld: in der ganzen Schicht) noch nicht stimmen. */
 	private int rest(Minecraft mc) {
 		if (bauGruppe.isEmpty()) {
-			return fehlen(mc, index, feld);
+			return fehlenHier(mc, index);
 		}
 		int n = 0;
 		for (int j : bauGruppe) {
-			n += fehlen(mc, j, feld);
+			n += fehlenHier(mc, j);
 		}
 		return n;
 	}

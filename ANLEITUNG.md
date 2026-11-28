@@ -326,6 +326,9 @@ Erst mal wird **nur der Sockel** gebaut (4 hoch), und es wird **nur dafür** her
      Klappt es dann wieder nicht, **springt er und geht 6–8 Blöcke zurück** und setzt nochmal neu an. Erst danach lässt er
      diese Sorte im Feld erst mal und nimmt die nächste. Läuft er wirklich irgendwo hin, wartet er bis zu 40 Sekunden.
      Setzt er zwischendurch wieder Blöcke, fängt das Zählen von vorne an.
+   - **Reste gleich mitnehmen:** Bleiben in einem Feld Stellen übrig (oft am Rand, weil der Nachbar zum Anbauen erst im
+     nächsten Feld entsteht), baut er sie **im nächsten Feld gleich mit**, ein paar Schritte zurück. Vorher kamen sie erst
+     dran, wenn er einmal ganz im Kreis herum war. Was dann immer noch nicht geht, holt er wie bisher in der nächsten Runde nach.
    - **Hochspringen zur nächsten Höhe:** Nur wenn eine Höhe fertig ist und es zur nächsten hoch geht: Stehen seine Füße
      genau auf einer Stelle, wo in der neuen Höhe ein Block hin soll, springt er hoch, schaut nach unten und setzt
      **genau den Block, der dort hingehört**, unter sich. So steht er gleich auf der neuen Höhe. Hat er die Sorte nicht in
