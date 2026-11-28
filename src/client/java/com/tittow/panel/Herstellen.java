@@ -1054,6 +1054,15 @@ final class Herstellen {
 
 	// ---- Virtuelle Werkbank ------------------------------------------------------------------
 
+	/** Ist das die Virtuelle Werkbank (Name enthält „Werkbank“ bzw. „Workbench“)? */
+	static boolean werkbankItem(ItemStack s) {
+		if (s.isEmpty()) {
+			return false;
+		}
+		String name = s.getHoverName().getString().toLowerCase(Locale.ROOT);
+		return name.contains("werkbank") || name.contains("workbench");
+	}
+
 	/** Öffnet die Virtuelle Werkbank (Slot 7), legt die Zutaten ins 2x2-Feld und nimmt mit Shift-Klick alles heraus. */
 	private static final class Werkbank {
 		static final int WERKBANK_SLOT = 6; // Slot 7
@@ -1072,6 +1081,23 @@ final class Herstellen {
 		Werkbank(Rezept r, long mal) {
 			this.r = r;
 			this.mal = mal;
+		}
+
+		/**
+		 * Wo liegt die Virtuelle Werkbank? Slot 7, sonst irgendwo in der Hotbar (nie Slot 9), sonst oben im Inventar.
+		 * Findet er keine mit „Werkbank“ im Namen, nimmt er Slot 7, aber nur wenn dort kein Block liegt. -1 = keine.
+		 */
+		static int werkbankSuchen(Inventory inv) {
+			if (werkbankItem(inv.getItem(WERKBANK_SLOT))) {
+				return WERKBANK_SLOT;
+			}
+			for (int i = 0; i < 36; i++) {
+				if (i != 8 && werkbankItem(inv.getItem(i))) { // Slot 9 (Nummer 8) nie anfassen
+					return i;
+				}
+			}
+			ItemStack s = inv.getItem(WERKBANK_SLOT);
+			return s.isEmpty() || s.getItem() instanceof net.minecraft.world.item.BlockItem ? -1 : WERKBANK_SLOT;
 		}
 
 		/** true = fertig. */
@@ -1107,11 +1133,19 @@ final class Herstellen {
 					if (alterSlot < 0) {
 						alterSlot = p.getInventory().getSelectedSlot();
 					}
-					if (p.getInventory().getItem(WERKBANK_SLOT).isEmpty()) {
-						fehler = "In Slot 7 liegt keine Virtuelle Werkbank.";
+					int ws = werkbankSuchen(p.getInventory());
+					if (ws < 0) {
+						fehler = "Keine Virtuelle Werkbank gefunden (weder in der Hotbar noch im Inventar).";
 						return zu(p);
 					}
-					p.getInventory().setSelectedSlot(WERKBANK_SLOT);
+					if (ws >= Inventory.getSelectionSize()) {
+						// liegt oben im Inventar: zum Craften nach Slot 7 tauschen (was dort lag, kommt an ihren Platz;
+						// beim Bauen legt der Bot dort wieder Blöcke hin)
+						mc.gameMode.handleContainerInput(p.inventoryMenu.containerId, ws, WERKBANK_SLOT, ContainerInput.SWAP, p);
+						warte = 5;
+						return false;
+					}
+					p.getInventory().setSelectedSlot(ws);
 					FunkTerminal.nichtAufKistenZielen(mc, p); // nicht auf Ofen, Kiste usw. zielen, sonst geht das auf statt der Werkbank
 					mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
 					schritt = 1;

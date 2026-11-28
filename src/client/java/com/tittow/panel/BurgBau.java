@@ -66,11 +66,11 @@ final class BurgBau {
 	private int holVorher;
 	private final java.util.Set<Integer> geholt = new java.util.HashSet<>();    // Sorten, die vor diesem Durchgang schon aus dem Terminal geholt wurden
 	private final java.util.Set<Integer> lagerLeer = new java.util.HashSet<>(); // Sorten, von denen im Terminal gerade nichts kam
-	/** Die Sorten, die gerade zusammen gebaut werden (je eine in Platz 6, 3 und 4), die erste ist "index". */
+	/** Die Sorten, die gerade zusammen gebaut werden (je eine in Platz 6, 3, 4 und 7), die erste ist "index". */
 	private List<Integer> bauGruppe = new ArrayList<>();
 	private int gruppeEnde;    // nach diesem Durchgang geht es bei sorten[gruppeEnde] weiter
-	/** Hotbar-Plätze für Baublöcke: Slot 6, dann Slot 3 und 4 (wenn dort kein Werkzeug liegt). */
-	private static final int[] BAU_SLOTS = { Versorgung.ERDE_SLOT, 2, 3 };
+	/** Hotbar-Plätze für Baublöcke: Slot 6, dann Slot 3, 4 und 7 (wenn dort kein Werkzeug liegt). */
+	private static final int[] BAU_SLOTS = { Versorgung.ERDE_SLOT, 2, 3, 6 };
 	private boolean erdeGeholt; // Gerüst-Erde schon geholt (nicht endlos nochmal)
 	private Item werkzeugIn5;   // was vor dem Bauen in Slot 5 lag (kommt am Ende zurück)
 	private int passStartRest;  // wie viele von der Sorte beim Start des Auftrags fehlten
@@ -912,7 +912,7 @@ final class BurgBau {
 			}
 			sorteNr++;
 		}
-		// bis zu 3 Sorten zusammen bauen (so viele, wie Hotbar-Plätze frei sind: Slot 6, 3, 4)
+		// bis zu 4 Sorten zusammen bauen (so viele, wie Hotbar-Plätze frei sind: Slot 6, 3, 4, 7)
 		List<Integer> slots = bauSlots(p);
 		List<Integer> neu = new ArrayList<>();
 		int k = sorteNr;
@@ -2210,16 +2210,20 @@ final class BurgBau {
 		return n;
 	}
 
-	// ---- Mehrere Sorten zugleich (Hotbar-Plätze 6, 3 und 4) -------------------------------------------
+	// ---- Mehrere Sorten zugleich (Hotbar-Plätze 6, 3, 4 und 7) ----------------------------------------
 
 	private int[] gruppeSlot = new int[0]; // Hotbar-Platz je Sorte der Gruppe (-1 = keiner frei)
 
-	/** Hotbar-Plätze für Baublöcke: Slot 6 immer, Slot 3 und 4 nur, wenn dort nichts oder ein Block liegt (kein Werkzeug). */
+	/**
+	 * Hotbar-Plätze für Baublöcke: Slot 6 immer, Slot 3, 4 und 7 nur, wenn dort nichts oder ein Block liegt (kein Werkzeug).
+	 * Die Virtuelle Werkbank darf in Slot 7 liegen: die holt er zum Craften selbst dorthin und tauscht sie danach wieder hoch.
+	 */
 	private static List<Integer> bauSlots(LocalPlayer p) {
 		List<Integer> l = new ArrayList<>();
 		for (int s : BAU_SLOTS) {
 			ItemStack st = p.getInventory().getItem(s);
-			if (s == Versorgung.ERDE_SLOT || st.isEmpty() || st.getItem() instanceof net.minecraft.world.item.BlockItem) {
+			if (s == Versorgung.ERDE_SLOT || st.isEmpty() || st.getItem() instanceof net.minecraft.world.item.BlockItem
+					|| s == 6 && Herstellen.werkbankItem(st)) {
 				l.add(s);
 			}
 		}

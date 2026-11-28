@@ -486,7 +486,7 @@ final class FunkTerminal {
 				continue;
 			}
 			ItemStack st = s.getItem();
-			if (st.isEmpty() || s.getContainerSlot() == TERMINAL_SLOT || istTerminal(st)) {
+			if (st.isEmpty() || s.getContainerSlot() == TERMINAL_SLOT || istTerminal(st) || Herstellen.werkbankItem(st)) {
 				continue;
 			}
 			String k = schluessel(st);
