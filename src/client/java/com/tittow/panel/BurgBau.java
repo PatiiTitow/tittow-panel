@@ -69,8 +69,8 @@ final class BurgBau {
 	/** Die Sorten, die gerade zusammen gebaut werden (je eine in Platz 6, 3, 4 und 7), die erste ist "index". */
 	private List<Integer> bauGruppe = new ArrayList<>();
 	private int gruppeEnde;    // nach diesem Durchgang geht es bei sorten[gruppeEnde] weiter
-	/** Hotbar-Plätze für Baublöcke: Slot 6, dann Slot 3, 4 und 7 (wenn dort kein Werkzeug liegt). */
-	private static final int[] BAU_SLOTS = { Versorgung.ERDE_SLOT, 2, 3, 6 };
+	/** Hotbar-Plätze für Baublöcke: Slot 6, dann Slot 3, 4, 7 und 5 (wenn dort kein Werkzeug liegt; 5 nur ohne Erde-Bedarf). */
+	private static final int[] BAU_SLOTS = { Versorgung.ERDE_SLOT, 2, 3, 6, GERUEST_SLOT };
 	private boolean erdeGeholt; // Gerüst-Erde schon geholt (nicht endlos nochmal)
 	private Item werkzeugIn5;   // was vor dem Bauen in Slot 5 lag (kommt am Ende zurück)
 	private int passStartRest;  // wie viele von der Sorte beim Start des Auftrags fehlten
@@ -772,6 +772,7 @@ final class BurgBau {
 		ausweichTicks = -1;
 		hochVersucht.clear();
 		vorFeldVergessen();
+		erdeNoetig = false; // Slot 5 erst mal für Baublöcke
 	}
 
 	private boolean enthaeltLava() {
@@ -1015,6 +1016,9 @@ final class BurgBau {
 	/** Nächste Höhe (oder oben angekommen: Übersprungenes nachholen bzw. Abschnitt fertig). */
 	private void naechsteSchicht(Minecraft mc, LocalPlayer p) {
 		vorFeldVergessen();
+		if (turm < 0) {
+			erdeNoetig = false;
+		}
 		runde = 0;
 		fortschrittInRunde = false;
 		feld = null;
@@ -1494,6 +1498,7 @@ final class BurgBau {
 			abstiegEnde(mc, p, true);
 			return;
 		}
+		erdeNoetig = true; // für die Erd-Treppe braucht er Erde in Slot 5
 		if (!geruestErde(mc, p)) {
 			return; // holt gerade Erde aus dem Funk-Terminal
 		}
@@ -1667,6 +1672,9 @@ final class BurgBau {
 				vorFeldNr = feldNr;
 			} else {
 				vorFeldVergessen();
+			}
+			if (turm < 0) {
+				erdeNoetig = false; // neues Feld: Slot 5 wieder für Baublöcke, Erde erst wieder, wenn er sie braucht
 			}
 		}
 		feld = null;
@@ -1874,17 +1882,33 @@ final class BurgBau {
 	// ---- Erde fürs Gerüst (Hochbauen) ----------------------------------------------------------
 
 	/**
-	 * Hält Slot 5 voll mit Erde, damit Baritone sich damit hochbauen kann. Was dort lag (die Axt), kommt solange
-	 * nach oben ins Inventar und am Ende wieder zurück. false = es wird gerade Erde aus dem Funk-Terminal geholt.
+	 * Erde ist nur dann in Slot 5, wenn er sie gerade braucht (erdeNoetig): beim Hängen (dann baut er sich hoch oder
+	 * über eine Wand) und für die Erd-Treppe. Sonst liegen in Slot 5 Baublöcke, und die Erde wartet oben im Inventar.
+	 */
+	private boolean erdeNoetig;
+
+	/**
+	 * Hält Slot 5 voll mit Erde, wenn er sie braucht, damit Baritone sich damit hochbauen kann. Was dort lag, kommt
+	 * solange nach oben ins Inventar. Sonst nur Erde im Inventar bereithalten. false = holt gerade Erde aus dem Terminal.
 	 */
 	private boolean geruestErde(Minecraft mc, LocalPlayer p) {
 		Inventory inv = p.getInventory();
 		ItemStack in5 = inv.getItem(GERUEST_SLOT);
+		if (!erdeNoetig) {
+			// Slot 5 ist gerade ein Platz für Baublöcke: nur dafür sorgen, dass Erde im Inventar bereitliegt
+			if (FunkTerminal.anzahl(p, Items.DIRT) == 0 && !erdeGeholt) {
+				erdeGeholt = true;
+				zweck = Zweck.HOLEN_ERDE;
+				terminal.holen(mc, Items.DIRT, 128);
+				return false;
+			}
+			return true;
+		}
 		if (in5.is(Items.DIRT) && in5.getCount() >= 16) {
 			return true;
 		}
-		if (werkzeugIn5 == null && !in5.isEmpty() && !in5.is(Items.DIRT)) {
-			werkzeugIn5 = in5.getItem(); // merken, damit es am Ende zurück nach Slot 5 kommt
+		if (werkzeugIn5 == null && !in5.isEmpty() && !(in5.getItem() instanceof net.minecraft.world.item.BlockItem)) {
+			werkzeugIn5 = in5.getItem(); // ein Werkzeug: merken, damit es am Ende zurück nach Slot 5 kommt
 		}
 		int beste = -1;
 		for (int i = Inventory.getSelectionSize(); i < 36; i++) {
@@ -2299,9 +2323,12 @@ final class BurgBau {
 	 * Hotbar-Plätze für Baublöcke: Slot 6 immer, Slot 3, 4 und 7 nur, wenn dort nichts oder ein Block liegt (kein Werkzeug).
 	 * Die Virtuelle Werkbank darf in Slot 7 liegen: die holt er zum Craften selbst dorthin und tauscht sie danach wieder hoch.
 	 */
-	private static List<Integer> bauSlots(LocalPlayer p) {
+	private List<Integer> bauSlots(LocalPlayer p) {
 		List<Integer> l = new ArrayList<>();
 		for (int s : BAU_SLOTS) {
+			if (s == GERUEST_SLOT && erdeNoetig) {
+				continue; // Slot 5 hat gerade Erde fürs Gerüst
+			}
 			ItemStack st = p.getInventory().getItem(s);
 			if (s == Versorgung.ERDE_SLOT || st.isEmpty() || st.getItem() instanceof net.minecraft.world.item.BlockItem
 					|| s == 6 && Herstellen.werkbankItem(st)) {
@@ -2675,6 +2702,16 @@ final class BurgBau {
 		}
 		BaritoneRahmen.befehl("stop");
 		this.baut = false;
+		if (!erdeNoetig) {
+			// vielleicht fehlt ihm Erde zum Hochbauen oder um über eine Wand zu kommen: Slot 5 auf Erde umstellen und
+			// mit denselben Sorten neu ansetzen (eine weniger, Slot 5 hat jetzt Erde)
+			erdeNoetig = true;
+			geholt.clear();
+			warte = 10;
+			System.out.println("[Tittow Panel] Bauen: hängt bei " + gruppeNamen() + " in Höhe " + y + " (noch " + rest
+					+ "), nimmt Erde in Slot 5 und setzt neu an");
+			return;
+		}
 		if (ausweichVersuche < 2) {
 			// springen, ein Stück zurückgehen und mit derselben Sorte neu ansetzen (beim 2. Mal weiter weg)
 			ausweichVersuche++;

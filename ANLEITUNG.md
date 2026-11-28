@@ -294,10 +294,11 @@ Erst mal wird **nur der Sockel** gebaut (4 hoch), und es wird **nur dafür** her
 3. **Bauen:** Schicht für Schicht von unten nach oben. Jede Schicht teilt er in **Felder von 16 × 16 Blöcken** und baut
    sie **von außen nach innen** (Ring für Ring, einmal herum). Außen steht schon die Mauer, so hat jeder neue Block meist
    schon einen Nachbarn, an den er ihn setzen kann. Und die Wege bleiben kurz, er läuft nicht quer über die ganze Fläche.
-   In jedem Feld baut er **bis zu 4 Blocksorten gleichzeitig** (die häufigsten zuerst), dann die nächsten 4, und das Feld
+   In jedem Feld baut er **bis zu 5 Blocksorten gleichzeitig** (die häufigsten zuerst), dann die nächsten, und das Feld
    bis zu 3 Mal, solange es etwas bringt. Bleibt in einer Schicht etwas übrig, geht er die Felder nochmal durch.
    Die Sorten holt er aus dem Funk-Terminal, **höchstens 5 Stapel auf einmal** je Sorte, und legt sie in die Hotbar:
-   **Slot 6, Slot 3, Slot 4 und Slot 7**. Schaufel, Spitzhacke und die Virtuelle Werkbank kommen dafür ins Inventar.
+   **Slot 6, Slot 3, Slot 4, Slot 7 und Slot 5** (Slot 5 nur, solange er keine Erde braucht, siehe unten).
+   Schaufel, Spitzhacke und die Virtuelle Werkbank kommen dafür ins Inventar.
    Liegt in Slot 3 oder 4 noch ein Werkzeug, lässt er den Platz in Ruhe und baut mit weniger Sorten auf einmal.
    Baritone startet erst, wenn die Blöcke **wirklich in ihren Plätzen** liegen. Kommt eine Sorte nicht hinein, baut er
    diesmal ohne sie.
@@ -316,8 +317,12 @@ Erst mal wird **nur der Sockel** gebaut (4 hoch), und es wird **nur dafür** her
    - Baritone bekommt beim Bauen **mehr Zeit zum Wegrechnen**. Ein **blauer** Weg heißt: er rechnet noch. Ein **roter**
      Weg ist fertig. So springt er seltener zwischen zwei halben Wegen hin und her. Am Ende werden die alten Zeiten
      zurückgestellt.
-   - **Zum Hochbauen nimmt er Erde.** Die liegt beim Bauen in **Slot 5**, die Axt kommt solange nach oben ins Inventar
-     und am Ende (oder bei „Bauen: Stopp“) wieder zurück nach Slot 5. Erde holt er sich bei Bedarf aus dem Funk-Terminal.
+   - **Zum Hochbauen nimmt er Erde, aber nur wenn er sie braucht.** Normal liegen auch in **Slot 5 Baublöcke** (dann
+     baut er mit bis zu 5 Sorten gleichzeitig: Slot 6, 3, 4, 7 und 5), und die Erde wartet oben im Inventar.
+     Hängt er (setzt 15 Sekunden nichts), legt er **Erde in Slot 5** und setzt neu an, so kann er sich hochbauen oder
+     über eine Wand kommen. Im nächsten Feld bzw. in der nächsten Höhe ist Slot 5 wieder für Baublöcke da.
+     Für die Erd-Treppe nimmt er immer Erde. An den hohen Türmen (ab Höhe 50) bleibt die Erde drin, wenn er sie einmal
+     gebraucht hat. Erde holt er sich bei Bedarf aus dem Funk-Terminal.
    - Nach dem Abschnitt **baut er das Erd-Gerüst wieder ab** (nur Erde, die über dem Abschnitt herausschaut und wo laut
      Bauplan nichts hingehört). Dabei darf er **nur Erde** abbauen, nie den fertigen Boden. Erde unten im hohlen Sockel
      bleibt liegen. Danach schaut er nochmal nach: Fehlt doch noch etwas (z. B. ein Loch), bessert er nach.
