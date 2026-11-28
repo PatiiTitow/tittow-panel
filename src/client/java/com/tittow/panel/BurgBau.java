@@ -827,9 +827,6 @@ final class BurgBau {
 		if (baut) {
 			gruppeNachlegen(mc, p);
 			if (BaritoneRahmen.bautGerade()) {
-				if (++hochPruefen % 10 == 0 && hochsetzenStarten(mc, p)) {
-					return; // steht genau da, wo ein Block hin soll: hochspringen und ihn unter sich setzen
-				}
 				if (FunkTerminal.inventarVoll(p)) {
 					platzMachen(mc); // ins Funk-Terminal: das Baumaterial bleibt, 5 Stapel Gerüst-Erde auch
 					return;
@@ -866,6 +863,12 @@ final class BurgBau {
 			return;
 		}
 		// nächste Sorte im Feld, nächstes Feld bzw. nächste Schicht
+		if (hochNachSchicht) { // neue Höhe: steht er auf einer Stelle, wo jetzt ein Block hin soll? Hochspringen, Block unter sich
+			hochNachSchicht = false;
+			if (hochsetzenStarten(mc, p)) {
+				return;
+			}
+		}
 		while (true) {
 			if (feld == null) {
 				if (feldNr >= feldEnde()) {
@@ -1062,6 +1065,7 @@ final class BurgBau {
 		}
 		schichtSorten = sortenDerSchicht(y);
 		restAblegen(mc);
+		hochNachSchicht = true; // Höhe fertig: gleich schauen, ob er sich mit einem Sprung auf die neue Höhe setzen kann
 	}
 
 	// ---- Mauer mit Türmen bzw. Innengebäude: unten in Feldern rundherum, oben jeder hohe Teil einzeln ------------------
@@ -2278,18 +2282,18 @@ final class BurgBau {
 	// ---- Hochspringen und den Block unter sich setzen ------------------------------------------------
 
 	private int hochTicks = -1;    // >= 0: springt gerade hoch, um den Block unter sich zu setzen
-	private int hochPruefen;
+	private boolean hochNachSchicht; // eine Höhe ist fertig: einmal schauen, ob er sich hochsetzen kann
 	private BlockPos hochZiel;
 	private int hochSlot;
 	private final java.util.Set<BlockPos> hochVersucht = new java.util.HashSet<>(); // dort nicht nochmal probieren
 
 	/**
-	 * Steht er still genau auf der Stelle, wo in dieser Höhe ein Block der aktuellen Sorten hin soll (seine Füße stehen
-	 * drin)? Dann kann Baritone dort nichts setzen, ohne erst wegzugehen. Stattdessen: hochspringen und den Block unter
-	 * sich setzen, so steht er danach eine Höhe weiter oben. true = fängt damit an.
+	 * Nur wenn eine Höhe fertig ist und es zur nächsten hoch geht: Stehen seine Füße genau auf einer Stelle, wo in der
+	 * neuen Höhe ein Block hin soll, und hat er die Sorte in der Hotbar? Dann hochspringen und den Block unter sich
+	 * setzen, so steht er gleich auf der neuen Höhe. true = fängt damit an.
 	 */
 	private boolean hochsetzenStarten(Minecraft mc, LocalPlayer p) {
-		if (!p.onGround() || p.getDeltaMovement().horizontalDistanceSqr() > 0.003 || gruppeSlot.length != bauGruppe.size()) {
+		if (!p.onGround() || y > bis) {
 			return false;
 		}
 		BlockPos f = p.blockPosition();
@@ -2301,18 +2305,29 @@ final class BurgBau {
 		if (!gehoert(px, pz)) {
 			return false;
 		}
-		int n = bauGruppe.indexOf(plan.index(px, y, pz));
-		if (n < 0 || gruppeSlot[n] < 0 || !p.getInventory().getItem(gruppeSlot[n]).is(gruppeItem(n))) {
+		int i = plan.index(px, y, pz);
+		if (!plan.setzbar(i)) {
 			return false;
+		}
+		Item it = plan.zustaende[i].getBlock().asItem();
+		int slot = -1;
+		for (int s = 0; s < 8; s++) { // Slot 9 (Nummer 8) nie
+			if (p.getInventory().getItem(s).is(it)) {
+				slot = s;
+				break;
+			}
+		}
+		if (slot < 0) {
+			return false; // die Sorte liegt gerade nicht in der Hotbar: dann macht das Baritone wie sonst
 		}
 		BlockPos unten = f.below();
 		if (!mc.level.getBlockState(f).canBeReplaced() || !mc.level.getBlockState(f.above(2)).isAir()
 				|| mc.level.getBlockState(unten).getCollisionShape(mc.level, unten).isEmpty()) {
 			return false; // schon was da, kein Platz für den Kopf, oder nichts drunter, an das er setzen kann
 		}
-		BaritoneRahmen.befehl("pause");
+		BaritoneRahmen.befehl("stop");
 		hochZiel = f;
-		hochSlot = gruppeSlot[n];
+		hochSlot = slot;
 		hochTicks = 0;
 		hochVersucht.add(f);
 		return true;
@@ -2335,11 +2350,10 @@ final class BurgBau {
 			mc.options.keyJump.setDown(false);
 			hochTicks = -1;
 			if (!frei) {
-				System.out.println("[Tittow Panel] Bauen: hochgesprungen und Block unter sich gesetzt bei " + hochZiel.toShortString());
-				anker = p.position(); // der Block zählt beim nächsten Nachsehen als Fortschritt
-				stillstand = 0;
+				System.out.println("[Tittow Panel] Bauen: neue Höhe " + y + ", hochgesprungen und Block unter sich gesetzt bei "
+						+ hochZiel.toShortString());
 			}
-			BaritoneRahmen.befehl("resume");
+			warte = 5; // dann wie gewohnt mit der neuen Höhe weiter
 		}
 	}
 
