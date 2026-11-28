@@ -156,7 +156,7 @@ final class BurgBau {
 	 * - falsche Erde (vom Hochbauen) darf er abbauen, auch wenn er obendrauf steht. Sonst bleibt Gerüst-Erde dort
 	 *   liegen, wo eigentlich ein anderer Block hin soll. Alles andere baut er weiterhin nicht ab.
 	 */
-	private static Map<String, Object> bauEinstellungen() {
+	private Map<String, Object> bauEinstellungen() {
 		Map<String, Object> m = new LinkedHashMap<>();
 		m.put("primaryTimeoutMS", 2000L);
 		m.put("failureTimeoutMS", 6000L);
@@ -166,6 +166,11 @@ final class BurgBau {
 		m.put("breakFromAbove", true);
 		m.put("goalBreakFromAbove", true);
 		m.put("blockPlacementPenalty", 40.0); // lieber ein Stück laufen, als neue Gerüst-Erde zu setzen
+		if (teil == INNEN) {
+			// innen darf er bis 20 Blöcke tief runterspringen statt Umwege zu laufen (24 Herzen, Federfall und Schutz:
+			// das kostet höchstens knapp 2 Herzen, danach isst er und heilt wieder)
+			m.put("maxFallHeightNoWater", SPRUNG_TIEFE);
+		}
 		return m;
 	}
 

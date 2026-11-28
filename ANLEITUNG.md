@@ -223,6 +223,9 @@ Hallen, die zwei Fassadentürme und der Hof, von Höhe 4 bis Höhe 121 (ca. 59.7
    - Zuerst die **Hallen an der Mauer** (West-, Nord- und Ostflügel, dazu die kleinen Bauten am Tor), bis ganz oben.
    - Dann geht er über eine Erd-Treppe runter und baut die **Kirche mit den Fassadentürmen und dem Brunnen** bis Höhe 49.
    Vorher baute er jede Höhe über die ganze Fläche und musste dabei jedes Mal über den leeren Hof zwischen Hallen und Kirche.
+   - **Runterspringen erlaubt:** Innen darf er bis zu 20 Blöcke tief springen, statt Umwege zu laufen. Mit 24 Herzen,
+     Federfall und Schutz kostet das höchstens knapp 2 Herzen. Ist er verletzt und nicht ganz satt, isst er gleich
+     (Slot 2), dann heilt er schneller. Bei 4 Herzen oder weniger greift wie immer der Schutz.
    Was schon steht, lässt er aus.
 3. **Ab Höhe 50 (die hohen Teile):** Dann stehen nur noch die **Kirche mit dem Mittelturm** (bis Höhe 121) und die **zwei
    Fassadentürme** (bis Höhe 76). Er baut **einen Teil komplett bis oben** und steigt dabei mit.

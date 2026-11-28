@@ -60,7 +60,10 @@ final class Versorgung {
 			}
 			return true;
 		}
-		if (p.getFoodData().getFoodLevel() >= SATT || mc.gui.screen() != null || essSlot(p) < 0) {
+		int hunger = p.getFoodData().getFoodLevel();
+		// auch essen, wenn er verletzt ist (z. B. nach einem Sprung) und noch nicht ganz satt: dann heilt er schneller
+		boolean verletzt = p.getHealth() < p.getMaxHealth() - 4 && hunger < 20;
+		if (hunger >= SATT && !verletzt || mc.gui.screen() != null || essSlot(p) < 0) {
 			return false;
 		}
 		BaritoneRahmen.befehl("pause");
