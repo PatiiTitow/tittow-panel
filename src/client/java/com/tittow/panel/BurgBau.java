@@ -1134,7 +1134,7 @@ final class BurgBau {
 
 	/** Für den Chat: welche Gruppe innen gerade dran ist. */
 	private static String gruppeName(int g) {
-		return g == 0 ? "die Hallen an der Mauer" : "die Kirche mit Fassadentürmen und Brunnen (bis Höhe " + (INNEN_TURM_AB - 1) + ")";
+		return g == 0 ? "die Hallen an der Mauer" : "die Kirche mit Fassadentürmen (bis Höhe " + (INNEN_TURM_AB - 1) + ")";
 	}
 
 	/** Wie die hohen Teile im Chat heißen: bei der Mauer "Turm 3", innen z. B. "Teil 2 (Kirche mit Mittelturm)". */

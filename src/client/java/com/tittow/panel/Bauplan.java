@@ -120,7 +120,7 @@ final class Bauplan {
 
 	/**
 	 * Innen: Gehört die Plan-Stelle (x, z) zu den Hallen an der Mauer (West-, Nord-, Ostflügel und die kleinen Bauten
-	 * am Tor)? Alles andere ist die Kirche mit Fassadentürmen und Brunnen. Dazwischen liegt der leere Hof, nur die
+	 * am Tor)? Alles andere ist die Kirche mit Fassadentürmen (der Lava-Brunnen ist raus). Dazwischen liegt der leere Hof, nur die
 	 * Kirche stößt hinten (z 21/22) an die Nordhalle.
 	 */
 	static boolean innenHalle(int x, int z) {
