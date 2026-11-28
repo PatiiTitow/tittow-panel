@@ -327,9 +327,10 @@ Erst mal wird **nur der Sockel** gebaut (4 hoch), und es wird **nur dafür** her
      diese Sorte im Feld erst mal und nimmt die nächste. Läuft er wirklich irgendwo hin, wartet er bis zu 40 Sekunden.
      Setzt er zwischendurch wieder Blöcke, fängt das Zählen von vorne an.
    - **Hochspringen zur nächsten Höhe:** Nur wenn eine Höhe fertig ist und es zur nächsten hoch geht: Stehen seine Füße
-     genau auf einer Stelle, wo in der neuen Höhe ein Block hin soll, und hat er die Sorte in der Hotbar, springt er hoch,
-     schaut nach unten und setzt den richtigen Block unter sich. So steht er gleich auf der neuen Höhe. Während er eine
-     Höhe baut, macht er das nicht. Klappt es nicht (kein Platz für den Kopf, nichts drunter), baut er ganz normal weiter.
+     genau auf einer Stelle, wo in der neuen Höhe ein Block hin soll, springt er hoch, schaut nach unten und setzt
+     **genau den Block, der dort hingehört**, unter sich. So steht er gleich auf der neuen Höhe. Hat er die Sorte nicht in
+     der Hotbar, holt er sie extra: aus dem Inventar nach Slot 6, sonst aus dem Funk-Terminal. Während er eine Höhe baut,
+     macht er das nicht. Klappt es nicht (kein Platz für den Kopf, nichts drunter, Sorte alle), baut er ganz normal weiter.
    - **Falsche Blöcke:** Steht dort, wo ein Burgblock hin soll, schon ein anderer Block (z. B. einer, den du selbst gesetzt
      hast), baut er ihn **nicht** ab, nur Erde. Er lässt die Stelle aus (sonst zittert er dort herum) und schreibt in den Chat
      „Falscher Block bei X Y Z“. Mach den Block weg, dann setzt er beim Nachholen den richtigen.

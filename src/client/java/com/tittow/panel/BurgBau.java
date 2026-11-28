@@ -864,8 +864,12 @@ final class BurgBau {
 		}
 		// nächste Sorte im Feld, nächstes Feld bzw. nächste Schicht
 		if (hochNachSchicht) { // neue Höhe: steht er auf einer Stelle, wo jetzt ein Block hin soll? Hochspringen, Block unter sich
+			int r = hochsetzenStarten(mc, p);
+			if (r == 2) {
+				return; // holt erst den passenden Block
+			}
 			hochNachSchicht = false;
-			if (hochsetzenStarten(mc, p)) {
+			if (r == 1) {
 				return;
 			}
 		}
@@ -1066,6 +1070,8 @@ final class BurgBau {
 		schichtSorten = sortenDerSchicht(y);
 		restAblegen(mc);
 		hochNachSchicht = true; // Höhe fertig: gleich schauen, ob er sich mit einem Sprung auf die neue Höhe setzen kann
+		hochHolWarte = 0;
+		hochGeholt = false;
 	}
 
 	// ---- Mauer mit Türmen bzw. Innengebäude: unten in Feldern rundherum, oben jeder hohe Teil einzeln ------------------
@@ -2287,27 +2293,36 @@ final class BurgBau {
 	private int hochSlot;
 	private final java.util.Set<BlockPos> hochVersucht = new java.util.HashSet<>(); // dort nicht nochmal probieren
 
+	private int hochHolWarte;      // so lange wartet er schon, dass der passende Block in die Hotbar kommt
+	private boolean hochGeholt;    // für diesen Sprung schon aus dem Funk-Terminal geholt
+
 	/**
 	 * Nur wenn eine Höhe fertig ist und es zur nächsten hoch geht: Stehen seine Füße genau auf einer Stelle, wo in der
-	 * neuen Höhe ein Block hin soll, und hat er die Sorte in der Hotbar? Dann hochspringen und den Block unter sich
-	 * setzen, so steht er gleich auf der neuen Höhe. true = fängt damit an.
+	 * neuen Höhe ein Block hin soll? Dann hochspringen und genau diesen Block unter sich setzen, so steht er gleich auf
+	 * der neuen Höhe. Hat er die Sorte nicht in der Hotbar, holt er sie erst: aus dem Inventar nach Slot 6, sonst aus
+	 * dem Funk-Terminal. 1 = springt jetzt, 2 = holt erst den Block (gleich nochmal fragen), 0 = geht hier nicht.
 	 */
-	private boolean hochsetzenStarten(Minecraft mc, LocalPlayer p) {
+	private int hochsetzenStarten(Minecraft mc, LocalPlayer p) {
 		if (!p.onGround() || y > bis) {
-			return false;
+			return 0;
 		}
 		BlockPos f = p.blockPosition();
 		if (f.getY() - tor.getY() != y || hochVersucht.contains(f)) {
-			return false;
+			return 0;
 		}
 		int[] m = Burgvorschau.plan(tor, vorne, f.getX(), f.getZ());
 		int px = m[0] - Bauplan.VERSATZ, pz = m[1] - Bauplan.VERSATZ;
 		if (!gehoert(px, pz)) {
-			return false;
+			return 0;
 		}
 		int i = plan.index(px, y, pz);
 		if (!plan.setzbar(i)) {
-			return false;
+			return 0;
+		}
+		BlockPos unten = f.below();
+		if (!mc.level.getBlockState(f).canBeReplaced() || !mc.level.getBlockState(f.above(2)).isAir()
+				|| mc.level.getBlockState(unten).getCollisionShape(mc.level, unten).isEmpty()) {
+			return 0; // schon was da, kein Platz für den Kopf, oder nichts drunter, an das er setzen kann
 		}
 		Item it = plan.zustaende[i].getBlock().asItem();
 		int slot = -1;
@@ -2318,19 +2333,30 @@ final class BurgBau {
 			}
 		}
 		if (slot < 0) {
-			return false; // die Sorte liegt gerade nicht in der Hotbar: dann macht das Baritone wie sonst
-		}
-		BlockPos unten = f.below();
-		if (!mc.level.getBlockState(f).canBeReplaced() || !mc.level.getBlockState(f.above(2)).isAir()
-				|| mc.level.getBlockState(unten).getCollisionShape(mc.level, unten).isEmpty()) {
-			return false; // schon was da, kein Platz für den Kopf, oder nichts drunter, an das er setzen kann
+			// den passenden Block extra holen: liegt er oben im Inventar, nach Slot 6; sonst aus dem Funk-Terminal
+			if (++hochHolWarte > 80) {
+				return 0; // klappt nicht: dann macht das Baritone wie sonst
+			}
+			if (FunkTerminal.anzahl(p, it) > 0) {
+				versorgung.sofortNachlegen(mc, p, it, Versorgung.ERDE_SLOT);
+				warte = 5;
+				return 2;
+			}
+			if (!hochGeholt && !leer.contains(i)) {
+				hochGeholt = true;
+				index = i;
+				item = it;
+				holen(mc, p);
+				return 2;
+			}
+			return 0; // auch im Terminal keiner
 		}
 		BaritoneRahmen.befehl("stop");
 		hochZiel = f;
 		hochSlot = slot;
 		hochTicks = 0;
 		hochVersucht.add(f);
-		return true;
+		return 1;
 	}
 
 	/** Springen, nach unten schauen und oben in der Luft den Block auf den Block darunter setzen (höchstens gut 1 Sekunde). */
