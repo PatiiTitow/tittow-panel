@@ -137,11 +137,21 @@ final class Versorgung {
 	/** Hält Slot 6 voll mit dieser Sorte aus dem oberen Inventar (beim Burg-Bauen: der Block, der gerade dran ist). */
 	/** Wie nachlegen, aber ohne die Wartezeit nach dem letzten Tauschen (vor dem Start eines Bau-Auftrags). */
 	void sofortNachlegen(Minecraft mc, LocalPlayer p, Item item) {
+		sofortNachlegen(mc, p, item, ERDE_SLOT);
+	}
+
+	/** Wie sofortNachlegen, aber in diesen Hotbar-Platz (0..8). */
+	void sofortNachlegen(Minecraft mc, LocalPlayer p, Item item, int slot) {
 		nachfuellWarte = 0;
-		nachlegen(mc, p, item);
+		nachlegen(mc, p, item, slot);
 	}
 
 	void nachlegen(Minecraft mc, LocalPlayer p, Item item) {
+		nachlegen(mc, p, item, ERDE_SLOT);
+	}
+
+	/** Hält diesen Hotbar-Platz (0..8) voll mit dieser Sorte aus dem oberen Inventar. */
+	void nachlegen(Minecraft mc, LocalPlayer p, Item item, int slot) {
 		if (nachfuellWarte > 0) {
 			nachfuellWarte--;
 			return;
@@ -150,7 +160,7 @@ final class Versorgung {
 			return;
 		}
 		Inventory inv = p.getInventory();
-		ItemStack inSlot = inv.getItem(ERDE_SLOT);
+		ItemStack inSlot = inv.getItem(slot);
 		if (inSlot.is(item) && inSlot.getCount() > 8) {
 			return;
 		}
@@ -164,8 +174,8 @@ final class Versorgung {
 		if (beste < 0 || (inSlot.is(item) && inv.getItem(beste).getCount() <= inSlot.getCount())) {
 			return;
 		}
-		// tauschen: Erde nach Slot 6, was dort lag, kommt an ihren Platz oben im Inventar
-		mc.gameMode.handleContainerInput(p.inventoryMenu.containerId, beste, ERDE_SLOT, ContainerInput.SWAP, p);
+		// tauschen: die Sorte in den Platz, was dort lag, kommt an ihren Platz oben im Inventar
+		mc.gameMode.handleContainerInput(p.inventoryMenu.containerId, beste, slot, ContainerInput.SWAP, p);
 		BaritoneRahmen.bauenFortsetzen(); // falls Baritone wegen fehlender Erde gewartet hat
 		nachfuellWarte = 20;
 	}

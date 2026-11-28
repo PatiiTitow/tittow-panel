@@ -294,10 +294,13 @@ Erst mal wird **nur der Sockel** gebaut (4 hoch), und es wird **nur dafür** her
 3. **Bauen:** Schicht für Schicht von unten nach oben. Jede Schicht teilt er in **Felder von 16 × 16 Blöcken** und baut
    sie **von außen nach innen** (Ring für Ring, einmal herum). Außen steht schon die Mauer, so hat jeder neue Block meist
    schon einen Nachbarn, an den er ihn setzen kann. Und die Wege bleiben kurz, er läuft nicht quer über die ganze Fläche.
-   In jedem Feld baut er **eine Blocksorte nach der anderen**, und das Feld bis zu 3 Mal, solange es etwas bringt.
-   Bleibt in einer Schicht etwas übrig, geht er die Felder nochmal durch.
-   Die Sorte holt er aus dem Funk-Terminal, **höchstens 5 Stapel auf einmal**, und legt sie in **Slot 6**. Baritone baut
-   nur diese Sorte und startet erst, wenn der Block **wirklich in Slot 6** liegt.
+   In jedem Feld baut er **bis zu 3 Blocksorten gleichzeitig** (die häufigsten zuerst), dann die nächsten 3, und das Feld
+   bis zu 3 Mal, solange es etwas bringt. Bleibt in einer Schicht etwas übrig, geht er die Felder nochmal durch.
+   Die Sorten holt er aus dem Funk-Terminal, **höchstens 5 Stapel auf einmal** je Sorte, und legt sie in die Hotbar:
+   **Slot 6, Slot 3 und Slot 4**. Schaufel und Spitzhacke kommen dafür ins Inventar. Liegt in Slot 3 oder 4 noch ein
+   Werkzeug, lässt er den Platz in Ruhe und baut mit weniger Sorten auf einmal. Baritone startet erst, wenn die Blöcke
+   **wirklich in ihren Plätzen** liegen. Kommt eine Sorte nicht hinein, baut er diesmal ohne sie.
+   Slot 7 (Virtuelle Werkbank) bleibt, die braucht er zum Nachcraften.
    - Reste behält er fürs nächste Feld. Am Ende jeder Höhe legt er alles übrige Baumaterial **zurück ins Funk-Terminal**.
    - Baumaterial, das vom letzten Mal noch im Inventar liegt, legt er auch zurück. Ist das Inventar fast voll, legt er
      **erst ab und holt dann**. So meldet er nicht mehr fälschlich „alle“, nur weil kein Platz frei war.

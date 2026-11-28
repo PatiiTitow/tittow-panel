@@ -64,8 +64,13 @@ final class BurgBau {
 	private int warte;
 	private int aufpassTicks, letzterRest, stillstand;
 	private int holVorher;
-	private boolean geholt;    // für diese Sorte schon aus dem Terminal geholt (nicht endlos nochmal)
-	private boolean lagerLeer; // im Terminal ist von der Sorte nichts mehr
+	private final java.util.Set<Integer> geholt = new java.util.HashSet<>();    // Sorten, die vor diesem Durchgang schon aus dem Terminal geholt wurden
+	private final java.util.Set<Integer> lagerLeer = new java.util.HashSet<>(); // Sorten, von denen im Terminal gerade nichts kam
+	/** Die Sorten, die gerade zusammen gebaut werden (je eine in Platz 6, 3 und 4), die erste ist "index". */
+	private List<Integer> bauGruppe = new ArrayList<>();
+	private int gruppeEnde;    // nach diesem Durchgang geht es bei sorten[gruppeEnde] weiter
+	/** Hotbar-Plätze für Baublöcke: Slot 6, dann Slot 3 und 4 (wenn dort kein Werkzeug liegt). */
+	private static final int[] BAU_SLOTS = { Versorgung.ERDE_SLOT, 2, 3 };
 	private boolean erdeGeholt; // Gerüst-Erde schon geholt (nicht endlos nochmal)
 	private Item werkzeugIn5;   // was vor dem Bauen in Slot 5 lag (kommt am Ende zurück)
 	private int passStartRest;  // wie viele von der Sorte beim Start des Auftrags fehlten
@@ -589,20 +594,20 @@ final class BurgBau {
 		} else if (z == Zweck.HOLEN_ERDE) {
 			// Erde fürs Gerüst geholt (oder keine da): weiter wie gehabt
 		} else if (z == Zweck.HOLEN) {
-			geholt = true;
+			geholt.add(index);
 			int jetzt = FunkTerminal.anzahl(p, item);
 			if (jetzt > holVorher) {
 				platzFehler = 0;
 				return;
 			}
-			lagerLeer = true; // nichts mehr gekommen: nicht ständig nochmal versuchen
+			lagerLeer.add(index); // nichts mehr gekommen: nicht ständig nochmal versuchen
 			if (jetzt > 0) {
 				return; // ein Rest ist noch da, den verbaut er erst
 			}
 			if (FunkTerminal.freiePlaetze(p) <= 5) {
 				// kein Platz im Inventar: erst ablegen, dann nochmal holen
-				geholt = false;
-				lagerLeer = false;
+				geholt.remove(index);
+				lagerLeer.remove(index);
 				platzMachen(mc);
 				return;
 			}
@@ -617,8 +622,7 @@ final class BurgBau {
 				BaritoneRahmen.befehl("stop");
 				baut = false;
 			}
-			sorteNr++;
-			geholt = false;
+			// die Gruppe wird neu zusammengestellt, ohne diese Sorte (die anderen holt er nicht nochmal)
 			warte = 10;
 		}
 	}
@@ -659,8 +663,8 @@ final class BurgBau {
 		if (!herstellen.zuEndeGelaufen()) {
 			chat(p, "Nachschub herstellen ging nicht ganz – er baut mit dem weiter, was da ist.");
 		}
-		geholt = false;
-		lagerLeer = false;
+		geholt.clear();
+		lagerLeer.clear();
 		platzFehler = 0;
 		slotWarte = 0;
 		warte = 10;
@@ -754,8 +758,9 @@ final class BurgBau {
 		fortschrittInRunde = false;
 		baut = false;
 		// alles vom letzten Mal vergessen (sonst holt er für die erste Sorte nichts und Baritone hat kein Material)
-		geholt = false;
-		lagerLeer = false;
+		geholt.clear();
+		lagerLeer.clear();
+		bauGruppe = new ArrayList<>();
 		erdeGeholt = false;
 		platzFehler = 0;
 		leer.clear();
@@ -813,9 +818,8 @@ final class BurgBau {
 			return;
 		}
 		if (baut) {
-			versorgung.nachlegen(mc, p, item);
+			gruppeNachlegen(mc, p);
 			if (BaritoneRahmen.bautGerade()) {
-				int hab = FunkTerminal.anzahl(p, item);
 				if (FunkTerminal.inventarVoll(p)) {
 					platzMachen(mc); // ins Funk-Terminal: das Baumaterial bleibt, 5 Stapel Gerüst-Erde auch
 					return;
@@ -823,22 +827,31 @@ final class BurgBau {
 				if (aufpassTicks % 40 == 0 && !geruestErde(mc, p)) {
 					return;
 				}
-				if (hab < 16 && !lagerLeer && ++aufpassTicks % 40 == 0 && rest(mc) > hab) {
-					holen(mc, p);
-					return;
+				if (++aufpassTicks % 40 == 0) {
+					// geht eine Sorte der Gruppe zur Neige: nachholen (Baritone baut solange mit den anderen weiter)
+					for (int j : bauGruppe) {
+						Item it = plan.zustaende[j].getBlock().asItem();
+						int hab = FunkTerminal.anzahl(p, it);
+						if (hab < 16 && !lagerLeer.contains(j) && fehlen(mc, j, feld) > hab) {
+							index = j;
+							item = it;
+							holen(mc, p);
+							return;
+						}
+					}
 				}
 				aufpassen(mc);
 				return;
 			}
-			// Baritone ist fertig (oder kommt nicht weiter): weiter mit der nächsten Sorte im Feld. Was von dieser Sorte
+			// Baritone ist fertig (oder kommt nicht weiter): weiter mit den nächsten Sorten im Feld. Was von diesen Sorten
 			// noch fehlt, kommt in der nächsten Runde dran (dann haben die Blöcke oft schon Nachbarn, an die er sie setzen kann).
 			baut = false;
 			if (rest(mc) < passStartRest) {
 				fortschrittInRunde = true;
 				fortschrittImFeld = true;
 			}
-			sorteNr++;
-			geholt = false;
+			sorteNr = gruppeEnde;
+			geholt.clear();
 			warte = 10;
 			return;
 		}
@@ -893,40 +906,71 @@ final class BurgBau {
 				feldVerlassen(mc);
 				continue;
 			}
-			index = sorten.get(sorteNr);
-			item = plan.zustaende[index].getBlock().asItem();
-			if (!leer.contains(index) && rest(mc) > 0) {
+			int erste = sorten.get(sorteNr);
+			if (!leer.contains(erste) && fehlen(mc, erste, feld) > 0) {
 				break;
 			}
 			sorteNr++;
 		}
-		int rest = rest(mc);
-		int hab = FunkTerminal.anzahl(p, item);
-		if (hab < Math.min(rest, 64) && !geholt) {
-			holen(mc, p);
-			return;
+		// bis zu 3 Sorten zusammen bauen (so viele, wie Hotbar-Plätze frei sind: Slot 6, 3, 4)
+		List<Integer> slots = bauSlots(p);
+		List<Integer> neu = new ArrayList<>();
+		int k = sorteNr;
+		while (k < sorten.size() && neu.size() < slots.size()) {
+			int j = sorten.get(k++);
+			if (!leer.contains(j) && fehlen(mc, j, feld) > 0) {
+				neu.add(j);
+			}
+		}
+		gruppeEnde = k;
+		// erst alles holen, was fehlt (je Sorte nur einmal)
+		for (int j : neu) {
+			Item it = plan.zustaende[j].getBlock().asItem();
+			if (!geholt.contains(j) && FunkTerminal.anzahl(p, it) < Math.min(fehlen(mc, j, feld), 64)) {
+				index = j;
+				item = it;
+				holen(mc, p);
+				return;
+			}
 		}
 		if (!geruestErde(mc, p)) {
 			return; // erst Erde fürs Gerüst holen
 		}
-		if (hab == 0) { // auch nach dem Holen nichts da: diese Sorte erst mal lassen
-			sorteNr++;
-			geholt = false;
+		neu.removeIf(j -> FunkTerminal.anzahl(p, plan.zustaende[j].getBlock().asItem()) == 0); // auch nach dem Holen nichts da
+		if (neu.isEmpty()) { // diese Sorten erst mal lassen
+			sorteNr = gruppeEnde;
+			geholt.clear();
 			return;
 		}
-		// erst wenn der Block wirklich in Slot 6 liegt, Baritone starten (sonst "Missing materials" und er hängt)
-		if (!p.getInventory().getItem(Versorgung.ERDE_SLOT).is(item) && slotWarte < 60) {
+		bauGruppe = neu;
+		index = bauGruppe.get(0);
+		item = plan.zustaende[index].getBlock().asItem();
+		// erst wenn die Blöcke wirklich in ihren Hotbar-Plätzen liegen, Baritone starten (sonst "Missing materials" und er hängt)
+		if (!gruppeImSlot(mc, p, slots) && slotWarte < 60) {
 			slotWarte++;
-			versorgung.sofortNachlegen(mc, p, item);
 			return;
 		}
 		if (slotWarte >= 60) {
-			System.out.println("[Tittow Panel] Bauen: " + new ItemStack(item).getHoverName().getString()
-					+ " kam nicht in Slot 6, startet trotzdem");
+			// was nicht in die Hotbar kam, diesmal weglassen (sonst fehlt Baritone das Material und er hängt)
+			List<Integer> drin = new ArrayList<>();
+			for (int n = 0; n < bauGruppe.size(); n++) {
+				if (gruppeSlot[n] >= 0 && p.getInventory().getItem(gruppeSlot[n]).is(gruppeItem(n))) {
+					drin.add(bauGruppe.get(n));
+				}
+			}
+			System.out.println("[Tittow Panel] Bauen: " + gruppeNamen() + " kam nicht ganz in die Hotbar, baut nur mit "
+					+ drin.size() + " Sorte(n)");
+			if (!drin.isEmpty()) {
+				bauGruppe = drin;
+				index = bauGruppe.get(0);
+				item = plan.zustaende[index].getBlock().asItem();
+				gruppeImSlot(mc, p, slots);
+			}
 		}
+		int rest = rest(mc);
 		slotWarte = 0;
-		geholt = false;
-		lagerLeer = false;
+		geholt.clear();
+		lagerLeer.clear();
 		if (!passStarten()) {
 			stoppen(mc, "Baritone hat den Bauplan nicht angenommen.");
 			return;
@@ -1988,7 +2032,7 @@ final class BurgBau {
 		}
 		zweck = Zweck.HOLEN;
 		holVorher = FunkTerminal.anzahl(p, item);
-		int rest = rest(mc);
+		int rest = fehlen(mc, index, feld); // nur diese eine Sorte
 		terminal.holen(mc, item, Math.min(Math.max(rest - holVorher, 64), 64 * 5)); // höchstens 5 Stapel auf einmal
 	}
 
@@ -2008,6 +2052,9 @@ final class BurgBau {
 		m.put(FunkTerminal.schluessel(new ItemStack(Items.DIRT)), teilBau ? 320 : 100000); // bei der Mauer: 5 Stapel, der Rest ins Lager
 		if (auch != null) {
 			m.put(FunkTerminal.schluessel(new ItemStack(auch)), 100000);
+			for (int n = 0; n < bauGruppe.size(); n++) { // die anderen Sorten der Gruppe auch
+				m.put(FunkTerminal.schluessel(new ItemStack(gruppeItem(n))), 100000);
+			}
 		}
 		return m;
 	}
@@ -2020,9 +2067,13 @@ final class BurgBau {
 		int[] b = Burgvorschau.welt(tor, vorne, Bauplan.VERSATZ + f[2], Bauplan.VERSATZ + f[3]);
 		BlockPos ecke = new BlockPos(Math.min(a[0], b[0]), tor.getY() + y, Math.min(a[1], b[1]));
 		int breitX = Math.abs(a[0] - b[0]) + 1, laengeZ = Math.abs(a[1] - b[1]) + 1;
-		final int schicht = y, sorte = index;
-		final BlockState soll = plan.zustaende[index];
-		falscheMelden(f, soll);
+		final int schicht = y;
+		final boolean[] dabei = new boolean[plan.ids.length]; // die Sorten der Gruppe
+		dabei[index] = true;
+		for (int j : bauGruppe) {
+			dabei[j] = true;
+		}
+		falscheMelden(f, dabei);
 		final net.minecraft.world.level.Level welt = Minecraft.getInstance().level;
 		return BaritoneRahmen.planBauen("Tittow Burg", ecke, breitX, 1, laengeZ, (wx, wy, wz) -> {
 			if (wy != tor.getY() + schicht) {
@@ -2036,9 +2087,11 @@ final class BurgBau {
 			if (!gehoert(px, pz) || !imFeld(f, px, pz)) {
 				return null; // das Innere der Burg bleibt frei (innen: nur die Gruppe, die gerade dran ist)
 			}
-			if (plan.index(px, schicht, pz) != sorte) {
+			int i = plan.index(px, schicht, pz);
+			if (!dabei[i]) {
 				return null;
 			}
+			BlockState soll = plan.zustaende[i];
 			// steht dort ein falscher Block (nicht Erde), kann er ihn nicht abbauen: auslassen, sonst zittert er dort herum
 			return welt != null && falsch(welt.getBlockState(new BlockPos(wx, wy, wz)), soll) ? null : soll;
 		});
@@ -2066,7 +2119,7 @@ final class BurgBau {
 	 * Sagt im Chat, wo im Feld ein falscher Block steht, wo eigentlich die aktuelle Sorte hin soll. Jede Stelle wird
 	 * gemerkt (auch nach dem Neu-Joinen) und nur einmal gemeldet. Ist der Block inzwischen weg, wird sie wieder vergessen.
 	 */
-	private void falscheMelden(int[] f, BlockState soll) {
+	private void falscheMelden(int[] f, boolean[] dabei) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null || mc.player == null) {
 			return;
@@ -2075,9 +2128,11 @@ final class BurgBau {
 		boolean geaendert = false;
 		for (int pz = f[1]; pz <= f[3]; pz++) {
 			for (int px = f[0]; px <= f[2]; px++) {
-				if (plan.index(px, y, pz) != index || !gehoert(px, pz) || !imFeld(f, px, pz)) {
+				int i = plan.index(px, y, pz);
+				if (!dabei[i] || !gehoert(px, pz) || !imFeld(f, px, pz)) {
 					continue;
 				}
+				BlockState soll = plan.zustaende[i];
 				int[] w = Burgvorschau.welt(tor, vorne, px + Bauplan.VERSATZ, pz + Bauplan.VERSATZ);
 				BlockPos b = new BlockPos(w[0], tor.getY() + y, w[1]);
 				BlockState ist = mc.level.getBlockState(b);
@@ -2143,9 +2198,92 @@ final class BurgBau {
 		}
 	}
 
-	/** Wie viele Stellen der aktuellen Sorte im aktuellen Feld (ohne Feld: in der ganzen Schicht) noch nicht stimmen. */
+	/** Wie viele Stellen der aktuellen Sorten (Gruppe) im aktuellen Feld (ohne Feld: in der ganzen Schicht) noch nicht stimmen. */
 	private int rest(Minecraft mc) {
-		return fehlen(mc, index, feld);
+		if (bauGruppe.isEmpty()) {
+			return fehlen(mc, index, feld);
+		}
+		int n = 0;
+		for (int j : bauGruppe) {
+			n += fehlen(mc, j, feld);
+		}
+		return n;
+	}
+
+	// ---- Mehrere Sorten zugleich (Hotbar-Plätze 6, 3 und 4) -------------------------------------------
+
+	private int[] gruppeSlot = new int[0]; // Hotbar-Platz je Sorte der Gruppe (-1 = keiner frei)
+
+	/** Hotbar-Plätze für Baublöcke: Slot 6 immer, Slot 3 und 4 nur, wenn dort nichts oder ein Block liegt (kein Werkzeug). */
+	private static List<Integer> bauSlots(LocalPlayer p) {
+		List<Integer> l = new ArrayList<>();
+		for (int s : BAU_SLOTS) {
+			ItemStack st = p.getInventory().getItem(s);
+			if (s == Versorgung.ERDE_SLOT || st.isEmpty() || st.getItem() instanceof net.minecraft.world.item.BlockItem) {
+				l.add(s);
+			}
+		}
+		return l;
+	}
+
+	private Item gruppeItem(int n) {
+		return plan.zustaende[bauGruppe.get(n)].getBlock().asItem();
+	}
+
+	/**
+	 * Verteilt die Sorten der Gruppe auf die Hotbar-Plätze (was schon in einem Platz liegt, bleibt dort) und legt nach.
+	 * true = alle liegen in ihrem Platz.
+	 */
+	private boolean gruppeImSlot(Minecraft mc, LocalPlayer p, List<Integer> slots) {
+		Inventory inv = p.getInventory();
+		gruppeSlot = new int[bauGruppe.size()];
+		java.util.Arrays.fill(gruppeSlot, -1);
+		List<Integer> frei = new ArrayList<>(slots);
+		for (int n = 0; n < bauGruppe.size(); n++) {
+			for (int i = 0; i < frei.size(); i++) {
+				if (inv.getItem(frei.get(i)).is(gruppeItem(n))) {
+					gruppeSlot[n] = frei.remove(i);
+					break;
+				}
+			}
+		}
+		for (int n = 0; n < bauGruppe.size(); n++) {
+			if (gruppeSlot[n] < 0 && !frei.isEmpty()) {
+				gruppeSlot[n] = frei.remove(0);
+			}
+		}
+		for (int n = 0; n < bauGruppe.size(); n++) {
+			if (gruppeSlot[n] >= 0 && !inv.getItem(gruppeSlot[n]).is(gruppeItem(n))) {
+				versorgung.sofortNachlegen(mc, p, gruppeItem(n), gruppeSlot[n]);
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Beim Bauen: die Hotbar-Plätze der Gruppe voll halten (aus dem oberen Inventar). */
+	private void gruppeNachlegen(Minecraft mc, LocalPlayer p) {
+		if (gruppeSlot.length != bauGruppe.size()) {
+			versorgung.nachlegen(mc, p, item);
+			return;
+		}
+		for (int n = 0; n < bauGruppe.size(); n++) {
+			if (gruppeSlot[n] >= 0) {
+				versorgung.nachlegen(mc, p, gruppeItem(n), gruppeSlot[n]);
+			}
+		}
+	}
+
+	/** z. B. "Tiefenschieferfliesen, Netherziegel" (für Meldungen). */
+	private String gruppeNamen() {
+		if (bauGruppe.isEmpty()) {
+			return new ItemStack(item).getHoverName().getString();
+		}
+		StringBuilder sb = new StringBuilder();
+		for (int n = 0; n < bauGruppe.size(); n++) {
+			sb.append(n > 0 ? ", " : "").append(new ItemStack(gruppeItem(n)).getHoverName().getString());
+		}
+		return sb.toString();
 	}
 
 	/** Wie viele Stellen in der aktuellen Höhe noch nicht stimmen: nur Sorte "sorte" (-1 = alle), nur im Feld f (null = überall). */
@@ -2276,7 +2414,7 @@ final class BurgBau {
 		mc.options.keyJump.setDown(false);
 		BaritoneRahmen.befehl("stop");
 		ausweichTicks = -1;
-		versorgung.nachlegen(mc, p, item);
+		gruppeNachlegen(mc, p);
 		if (!passStarten()) {
 			stoppen(mc, "Baritone hat den Bauplan nicht angenommen.");
 			return;
@@ -2360,17 +2498,17 @@ final class BurgBau {
 			ausweichWeit = ausweichVersuche == 1 ? 4 : 8;
 			ausweichTicks = 0;
 			ausweichStart = pos;
-			System.out.println("[Tittow Panel] Bauen: hängt bei " + new ItemStack(item).getHoverName().getString() + " in Höhe " + y
+			System.out.println("[Tittow Panel] Bauen: hängt bei " + gruppeNamen() + " in Höhe " + y
 					+ " (noch " + rest + (zittert ? ", zittert auf der Stelle" : "") + "), springt, geht " + ausweichWeit
 					+ " Blöcke zurück und setzt neu an");
 			return;
 		}
 		ausweichVersuche = 0;
-		sorteNr++;
-		geholt = false;
+		sorteNr = gruppeEnde;
+		geholt.clear();
 		warte = 10;
-		System.out.println("[Tittow Panel] Bauen: hängt bei " + new ItemStack(item).getHoverName().getString() + " in Höhe " + y
-				+ " (noch " + rest + "), nimmt die nächste Sorte");
+		System.out.println("[Tittow Panel] Bauen: hängt bei " + gruppeNamen() + " in Höhe " + y
+				+ " (noch " + rest + "), nimmt die nächsten Sorten");
 		// der Rest dieser Sorte bleibt im Inventar (im nächsten Feld braucht er sie wieder); ist es zu voll, legt er vor dem Holen ab
 	}
 
