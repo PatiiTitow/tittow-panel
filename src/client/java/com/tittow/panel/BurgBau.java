@@ -348,9 +348,10 @@ final class BurgBau {
 		schutz = 0;
 		Erdspur.aktiv(false);
 		Mauerstand.speichern();
-		if (ausweichTicks >= 0) {
+		if (ausweichTicks >= 0 || hochTicks >= 0) {
 			mc.options.keyJump.setDown(false); // Springen loslassen
 			ausweichTicks = -1;
+			hochTicks = -1;
 		}
 		naechsteMeldung = Long.MAX_VALUE; // keine Fortschritts-Meldungen mehr
 		herstellen.stoppen(mc, null);
@@ -392,9 +393,10 @@ final class BurgBau {
 				return false;
 			}
 			BaritoneRahmen.befehl("stop");
-			if (ausweichTicks >= 0) {
+			if (ausweichTicks >= 0 || hochTicks >= 0) {
 				mc.options.keyJump.setDown(false);
 				ausweichTicks = -1;
+				hochTicks = -1;
 			}
 			baut = false;
 			laufFeld = null;
@@ -768,6 +770,7 @@ final class BurgBau {
 		nachbessern = 0;
 		ausweichVersuche = 0;
 		ausweichTicks = -1;
+		hochVersucht.clear();
 	}
 
 	private boolean enthaeltLava() {
@@ -788,6 +791,10 @@ final class BurgBau {
 	private void bauen(Minecraft mc, LocalPlayer p) {
 		if (ausweichTicks >= 0) {
 			ausweichen(mc, p);
+			return;
+		}
+		if (hochTicks >= 0) {
+			hochsetzen(mc, p);
 			return;
 		}
 		if (laufFeld != null) { // unterwegs zu einem Feld, das noch nicht geladen ist
@@ -820,6 +827,9 @@ final class BurgBau {
 		if (baut) {
 			gruppeNachlegen(mc, p);
 			if (BaritoneRahmen.bautGerade()) {
+				if (++hochPruefen % 10 == 0 && hochsetzenStarten(mc, p)) {
+					return; // steht genau da, wo ein Block hin soll: hochspringen und ihn unter sich setzen
+				}
 				if (FunkTerminal.inventarVoll(p)) {
 					platzMachen(mc); // ins Funk-Terminal: das Baumaterial bleibt, 5 Stapel Gerüst-Erde auch
 					return;
@@ -2263,6 +2273,74 @@ final class BurgBau {
 			}
 		}
 		return true;
+	}
+
+	// ---- Hochspringen und den Block unter sich setzen ------------------------------------------------
+
+	private int hochTicks = -1;    // >= 0: springt gerade hoch, um den Block unter sich zu setzen
+	private int hochPruefen;
+	private BlockPos hochZiel;
+	private int hochSlot;
+	private final java.util.Set<BlockPos> hochVersucht = new java.util.HashSet<>(); // dort nicht nochmal probieren
+
+	/**
+	 * Steht er still genau auf der Stelle, wo in dieser Höhe ein Block der aktuellen Sorten hin soll (seine Füße stehen
+	 * drin)? Dann kann Baritone dort nichts setzen, ohne erst wegzugehen. Stattdessen: hochspringen und den Block unter
+	 * sich setzen, so steht er danach eine Höhe weiter oben. true = fängt damit an.
+	 */
+	private boolean hochsetzenStarten(Minecraft mc, LocalPlayer p) {
+		if (!p.onGround() || p.getDeltaMovement().horizontalDistanceSqr() > 0.003 || gruppeSlot.length != bauGruppe.size()) {
+			return false;
+		}
+		BlockPos f = p.blockPosition();
+		if (f.getY() - tor.getY() != y || hochVersucht.contains(f)) {
+			return false;
+		}
+		int[] m = Burgvorschau.plan(tor, vorne, f.getX(), f.getZ());
+		int px = m[0] - Bauplan.VERSATZ, pz = m[1] - Bauplan.VERSATZ;
+		if (!gehoert(px, pz)) {
+			return false;
+		}
+		int n = bauGruppe.indexOf(plan.index(px, y, pz));
+		if (n < 0 || gruppeSlot[n] < 0 || !p.getInventory().getItem(gruppeSlot[n]).is(gruppeItem(n))) {
+			return false;
+		}
+		BlockPos unten = f.below();
+		if (!mc.level.getBlockState(f).canBeReplaced() || !mc.level.getBlockState(f.above(2)).isAir()
+				|| mc.level.getBlockState(unten).getCollisionShape(mc.level, unten).isEmpty()) {
+			return false; // schon was da, kein Platz für den Kopf, oder nichts drunter, an das er setzen kann
+		}
+		BaritoneRahmen.befehl("pause");
+		hochZiel = f;
+		hochSlot = gruppeSlot[n];
+		hochTicks = 0;
+		hochVersucht.add(f);
+		return true;
+	}
+
+	/** Springen, nach unten schauen und oben in der Luft den Block auf den Block darunter setzen (höchstens gut 1 Sekunde). */
+	private void hochsetzen(Minecraft mc, LocalPlayer p) {
+		hochTicks++;
+		p.getInventory().setSelectedSlot(hochSlot);
+		p.setXRot(90f); // nach unten
+		mc.options.keyJump.setDown(hochTicks <= 3);
+		boolean frei = mc.level.getBlockState(hochZiel).canBeReplaced();
+		if (frei && p.getY() >= hochZiel.getY() + 1.0) { // Füße über der Stelle: jetzt setzen
+			BlockPos unten = hochZiel.below();
+			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND,
+					new BlockHitResult(new Vec3(unten.getX() + 0.5, unten.getY() + 1.0, unten.getZ() + 0.5), Direction.UP, unten, false));
+			frei = mc.level.getBlockState(hochZiel).canBeReplaced();
+		}
+		if (!frei || hochTicks > 25) {
+			mc.options.keyJump.setDown(false);
+			hochTicks = -1;
+			if (!frei) {
+				System.out.println("[Tittow Panel] Bauen: hochgesprungen und Block unter sich gesetzt bei " + hochZiel.toShortString());
+				anker = p.position(); // der Block zählt beim nächsten Nachsehen als Fortschritt
+				stillstand = 0;
+			}
+			BaritoneRahmen.befehl("resume");
+		}
 	}
 
 	/** Beim Bauen: die Hotbar-Plätze der Gruppe voll halten (aus dem oberen Inventar). */
