@@ -210,8 +210,8 @@ Geht nicht, während der Bot ebnet.
 sich dabei weich mit (vorher blieb das Bild einfach stehen).
 
 ### Innengebäude bauen
-Der rechte Knopf neben „Material prüfen“ heißt jetzt **„Innen bauen“**. Solange an der Mauer noch etwas offen ist, heißt er
-**„Mauer weiter“** und macht erst die Mauer fertig. Dabei räumt er auch die übrige Gerüst-Erde weg. Danach heißt er „Innen bauen“.
+Der rechte Knopf neben „Material prüfen“ heißt **„Innen bauen“** und fängt **sofort mit den Innengebäuden** an.
+Die Mauer ist fertig, er prüft sie nicht mehr und baut dort nichts nach (früher hieß der Knopf manchmal „Mauer weiter“).
 Am besten bei den Strom-Öfen neben dem Tor starten.
 Gebaut wird **alles innerhalb der Mauer**: Fassade, Kirchenschiff, großer Mittelturm, runder Chor, Querschiffe, die drei langen
 Hallen, die zwei Fassadentürme und der Hof, von Höhe 4 bis Höhe 121 (ca. 59.750 Blöcke). Die Mauer fasst er nicht an.

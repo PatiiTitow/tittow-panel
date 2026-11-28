@@ -126,7 +126,7 @@ public final class Burgvorschau {
 		return bau.starten(mc, tor, vorne);
 	}
 
-	/** Wurde die Mauer angefangen, ist aber noch nicht fertig (dann heißt der Knopf "Mauer weiter")? */
+	/** Wurde die Mauer angefangen, ist aber noch nicht fertig? (Der Knopf baut inzwischen nur noch innen.) */
 	public boolean mauerOffen() {
 		return einstellungen.burgBauen && einstellungen.burgBauAbschnitt >= 1;
 	}
@@ -136,9 +136,7 @@ public final class Burgvorschau {
 		return einstellungen.burgInnen;
 	}
 
-	/**
-	 * Startet oder stoppt das Bauen: solange die Mauer mit Türmen nicht fertig ist, die Mauer, danach die Innengebäude.
-	 */
+	/** Startet oder stoppt das Bauen der Innengebäude (die Mauer mit Türmen ist fertig und wird nicht mehr geprüft). */
 	public String mauerUmschalten(Minecraft mc) {
 		if (bautGerade()) {
 			bau.stoppen(mc, "Bauen gestoppt. " + bau.weiterKnopf() + " macht da weiter.");
@@ -165,7 +163,9 @@ public final class Burgvorschau {
 		if (bau == null) {
 			bau = new BurgBau(terminal, herstellen, versorgung, einstellungen);
 		}
-		return mauerOffen() ? bau.mauerStarten(mc, tor, vorne) : bau.innenStarten(mc, tor, vorne);
+		// die Mauer ist fertig: der Knopf baut nur noch die Innengebäude
+		einstellungen.burgBauen = false;
+		return bau.innenStarten(mc, tor, vorne);
 	}
 
 	public boolean herstelltGerade() {
