@@ -323,6 +323,9 @@ Erst mal wird **nur der Sockel** gebaut (4 hoch), und es wird **nur dafür** her
    - **Falsche Blöcke:** Steht dort, wo ein Burgblock hin soll, schon ein anderer Block (z. B. einer, den du selbst gesetzt
      hast), baut er ihn **nicht** ab, nur Erde. Er lässt die Stelle aus (sonst zittert er dort herum) und schreibt in den Chat
      „Falscher Block bei X Y Z“. Mach den Block weg, dann setzt er beim Nachholen den richtigen.
+     Jede Stelle **merkt er sich** (auch nach dem Neu-Joinen) und meldet sie nur einmal. **Beim Losbauen und am Ende** steht
+     im Chat die Liste aller gemerkten falschen Blöcke, die noch da sind („Gemerkt: 3 falsche Blöcke …“, höchstens 10 mit
+     X Y Z). Hast du einen weggemacht, vergisst er ihn von selbst.
      Ist er mit allen Sorten der Höhe durch, fängt er **wieder von vorne an** (inzwischen haben die Blöcke oft Nachbarn,
      an die er sie setzen kann). Bringt eine ganze Runde nichts mehr, macht er erst mit der nächsten Höhe weiter.
    - **Fortschritt:** Beim Losbauen und dann **alle 5 Minuten** steht im Chat, wie viel Prozent vom Sockel fertig sind und

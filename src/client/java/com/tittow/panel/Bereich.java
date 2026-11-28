@@ -53,6 +53,7 @@ public final class Bereich {
 	public boolean burgInnen;      // Innengebäude: Bauen wurde gestartet und ist noch nicht fertig
 	public int burgBauSchicht;    // Burg bauen: an welcher Höhe (ab Fußhöhe) er zuletzt gebaut hat
 	public Map<String, Integer> burgStartInventar; // was beim Start des Ebnens im Inventar war (bleibt drin)
+	public List<int[]> burgFalsche = new ArrayList<>(); // falsche Blöcke an Burg-Stellen (Welt x y z), bis sie weg sind
 
 	public static Bereich laden() {
 		try {
@@ -65,6 +66,9 @@ public final class Bereich {
 						}
 						if (b.geoeffneteKisten == null) {
 							b.geoeffneteKisten = new ArrayList<>();
+						}
+						if (b.burgFalsche == null) {
+							b.burgFalsche = new ArrayList<>();
 						}
 						return b;
 					}

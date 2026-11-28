@@ -138,7 +138,6 @@ final class BurgBau {
 	private int ausweichVersuche;  // so oft schon ausgewichen, seit er zuletzt etwas gesetzt hat (nach 2 Mal: nächste Sorte)
 	private int ausweichWeit;      // wie weit er diesmal weggeht (3-4 oder 6-8 Blöcke)
 	private Vec3 anker;            // wo er stand, als er zuletzt etwas gesetzt hat (zittert er dort nur hin und her?)
-	private final java.util.Set<BlockPos> falscheGemeldet = new java.util.HashSet<>(); // falsche Blöcke, schon im Chat
 	private int ausweichTicks = -1; // >= 0: weicht gerade aus (springen, ein Stück weggehen)
 	private Vec3 ausweichStart;     // wo er beim Ausweichen losging
 	private final java.util.Set<Integer> leer = new java.util.HashSet<>(); // Sorten, die im Terminal wirklich alle sind
@@ -308,6 +307,7 @@ final class BurgBau {
 								+ " baut er Kirche mit Mittelturm und die Fassadentürme einzeln fertig."
 								: "die Löcher von unten nach oben zu.")
 				: teilName + ": Es fehlt kein Block mehr, er räumt nur noch das Gerüst weg.");
+		falscheUebersicht(mc, p);
 		schritt = Schritt.VORBEREITEN;
 		herstellen.starten(mc, noch, innen ? "die Innengebäude" : "die Mauer mit Türmen");
 		return innen ? "Innengebäude bauen läuft." : "Mauer bauen läuft.";
@@ -763,7 +763,6 @@ final class BurgBau {
 		nachbessern = 0;
 		ausweichVersuche = 0;
 		ausweichTicks = -1;
-		falscheGemeldet.clear();
 	}
 
 	private boolean enthaeltLava() {
@@ -2051,13 +2050,29 @@ final class BurgBau {
 				&& !ist.is(soll.getBlock());
 	}
 
-	/** Sagt im Chat (einmal je Stelle), wo im Feld ein falscher Block steht, wo eigentlich die aktuelle Sorte hin soll. */
+	/** Index der gemerkten Stelle in der gespeicherten Liste, -1 = nicht gemerkt. */
+	private int gemerkt(BlockPos b) {
+		List<int[]> l = einstellungen.burgFalsche;
+		for (int i = 0; i < l.size(); i++) {
+			int[] k = l.get(i);
+			if (k[0] == b.getX() && k[1] == b.getY() && k[2] == b.getZ()) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	/**
+	 * Sagt im Chat, wo im Feld ein falscher Block steht, wo eigentlich die aktuelle Sorte hin soll. Jede Stelle wird
+	 * gemerkt (auch nach dem Neu-Joinen) und nur einmal gemeldet. Ist der Block inzwischen weg, wird sie wieder vergessen.
+	 */
 	private void falscheMelden(int[] f, BlockState soll) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null || mc.player == null) {
 			return;
 		}
 		int neu = 0;
+		boolean geaendert = false;
 		for (int pz = f[1]; pz <= f[3]; pz++) {
 			for (int px = f[0]; px <= f[2]; px++) {
 				if (plan.index(px, y, pz) != index || !gehoert(px, pz) || !imFeld(f, px, pz)) {
@@ -2066,9 +2081,19 @@ final class BurgBau {
 				int[] w = Burgvorschau.welt(tor, vorne, px + Bauplan.VERSATZ, pz + Bauplan.VERSATZ);
 				BlockPos b = new BlockPos(w[0], tor.getY() + y, w[1]);
 				BlockState ist = mc.level.getBlockState(b);
-				if (!falsch(ist, soll) || !falscheGemeldet.add(b)) {
+				int g = gemerkt(b);
+				if (!falsch(ist, soll)) {
+					if (g >= 0) { // ist weg: vergessen
+						einstellungen.burgFalsche.remove(g);
+						geaendert = true;
+					}
 					continue;
 				}
+				if (g >= 0) {
+					continue; // schon gemeldet und gemerkt
+				}
+				einstellungen.burgFalsche.add(new int[] { b.getX(), b.getY(), b.getZ() });
+				geaendert = true;
 				if (++neu <= 3) {
 					chat(mc.player, "§eFalscher Block§r bei " + b.getX() + " " + b.getY() + " " + b.getZ() + ": "
 							+ ist.getBlock().getName().getString() + " statt " + soll.getBlock().getName().getString()
@@ -2078,6 +2103,43 @@ final class BurgBau {
 		}
 		if (neu > 3) {
 			chat(mc.player, "§eUnd noch " + (neu - 3) + " falsche Blöcke mehr§r in diesem Feld.");
+		}
+		if (geaendert) {
+			einstellungen.speichern();
+		}
+	}
+
+	/**
+	 * Alle gemerkten falschen Blöcke: erst die vergessen, die inzwischen weg sind (nur wo die Welt geladen ist),
+	 * dann die übrigen mit X Y Z in den Chat (höchstens 10). Beim Losbauen und am Ende.
+	 */
+	private void falscheUebersicht(Minecraft mc, LocalPlayer p) {
+		if (plan == null || tor == null || mc.level == null) {
+			return;
+		}
+		boolean geaendert = einstellungen.burgFalsche.removeIf(k -> {
+			if (!mc.level.hasChunk(k[0] >> 4, k[2] >> 4)) {
+				return false; // nicht geladen: weiter merken
+			}
+			int[] m = Burgvorschau.plan(tor, vorne, k[0], k[2]);
+			int i = plan.index(m[0] - Bauplan.VERSATZ, k[1] - tor.getY(), m[1] - Bauplan.VERSATZ);
+			return !plan.setzbar(i) || !falsch(mc.level.getBlockState(new BlockPos(k[0], k[1], k[2])), plan.zustaende[i]);
+		});
+		if (geaendert) {
+			einstellungen.speichern();
+		}
+		List<int[]> l = einstellungen.burgFalsche;
+		if (l.isEmpty()) {
+			return;
+		}
+		chat(p, "§eGemerkt: " + l.size() + " falsche Blöcke§r stehen noch, wo Burgblöcke hin sollen. Bitte wegmachen (X Y Z):");
+		for (int n = 0; n < Math.min(10, l.size()); n++) {
+			int[] k = l.get(n);
+			chat(p, " " + k[0] + " " + k[1] + " " + k[2] + " – "
+					+ mc.level.getBlockState(new BlockPos(k[0], k[1], k[2])).getBlock().getName().getString());
+		}
+		if (l.size() > 10) {
+			chat(p, " … und noch " + (l.size() - 10) + " mehr.");
 		}
 	}
 
@@ -2399,6 +2461,9 @@ final class BurgBau {
 					? "§e" + (teil == INNEN ? "Die Innengebäude stehen" : "Die Mauer steht") + " bis auf " + zahl(offen) + " Blöcke.§r "
 							+ weiterKnopf() + " versucht den Rest nochmal."
 					: teil == INNEN ? "§aDie Innengebäude sind fertig gebaut!§r" : "§aDie Mauer mit Türmen ist fertig gebaut!§r");
+			if (mc.player != null) {
+				falscheUebersicht(mc, mc.player);
+			}
 			return;
 		}
 		int nr = einstellungen.burgBauAbschnitt;
