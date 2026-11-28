@@ -222,8 +222,8 @@ Hallen, die zwei Fassadentürme und der Hof, von Höhe 4 bis Höhe 121 (ca. 59.7
    braucht kaum Gerüst-Erde.
    - Zuerst die **Hallen an der Mauer** (West-, Nord- und Ostflügel, dazu die kleinen Bauten am Tor), bis ganz oben.
    - Dann geht er über eine Erd-Treppe runter und baut die **Kirche mit den Fassadentürmen** bis Höhe 49.
-   - Der **Lava-Brunnen** vor dem Tor ist aus dem Bauplan raus (seit 28.11.2026). Der Platz bleibt frei, nur die
-     Laternen-Pfosten drumherum und der Weg im Boden bleiben. Was vom Brunnen schon stand, baut der Bot nicht ab.
+   - Der **Lava-Brunnen** vor dem Tor und die **8 Laternen-Pfosten** drumherum sind aus dem Bauplan raus (seit
+     28.11.2026). Der Platz bleibt frei, der Weg im Boden bleibt. Was davon schon stand, lässt der Bot stehen.
    Vorher baute er jede Höhe über die ganze Fläche und musste dabei jedes Mal über den leeren Hof zwischen Hallen und Kirche.
    Was schon steht, lässt er aus.
 3. **Ab Höhe 50 (die hohen Teile):** Dann stehen nur noch die **Kirche mit dem Mittelturm** (bis Höhe 121) und die **zwei
