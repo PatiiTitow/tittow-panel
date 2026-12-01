@@ -21,6 +21,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -33,9 +34,9 @@ import net.minecraft.world.phys.Vec3;
  * Erst mal wird nur der Sockel (Abschnitt 1) gebaut, danach ist Schluss. "Sockel weiter bauen" macht nach einem Stopp weiter.
  */
 final class BurgBau {
-	private enum Schritt { VORBEREITEN, PRUEFEN, BAUEN, NACHSCHUB, AUFRAEUMEN }
+	private enum Schritt { VORBEREITEN, PRUEFEN, BAUEN, NACHSCHUB, REST, AUFRAEUMEN }
 
-	private enum Zweck { KEINS, ZAEHLEN, HOLEN, HOLEN_ERDE, ABLEGEN }
+	private enum Zweck { KEINS, ZAEHLEN, HOLEN, HOLEN_ERDE, HOLEN_REST, ABLEGEN }
 
 	/** Slot 5 (die Axt): solange gebaut wird, liegt dort Erde zum Hochbauen. */
 	static final int GERUEST_SLOT = 1; // Slot 2: Erde fürs Gerüst (die goldenen Karotten liegen dann im Inventar)
@@ -288,8 +289,11 @@ final class BurgBau {
 		sprung = 0;
 		Erdspur.fuerBurg(tor);
 		mauerNahMachen();
+		if (!sockelSteht(mc)) { // gleiche Koordinaten, aber andere Welt (z. B. Spawn): sonst zählt er alles als fehlend
+			return "Hier steht die Burg nicht. Bist du in der richtigen Welt? Geh zur Burg und klick nochmal.";
+		}
 		Map<String, Long> noch = nochZuBauen(mc);
-		if (noch.isEmpty() && geruestBloecke(mc) == 0) { // steht noch Gerüst, läuft er durch und räumt es weg
+		if (noch.isEmpty() && (innen || geruestBloecke(mc) == 0)) { // steht noch Gerüst, läuft er durch und räumt es weg
 			offenMerken(false);
 			return innen ? "Die Innengebäude stehen schon komplett." : "Die Mauer mit Türmen steht schon komplett.";
 		}
@@ -306,7 +310,9 @@ final class BurgBau {
 		baut = false;
 		warte = 0;
 		long offen = summe(noch);
-		chat(p, offen > 0
+		chat(p, innen && offen <= REST_BIS
+				? teilName + ": §eEs fehlen nur noch " + zahl(offen) + " Blöcke.§r Er holt das Material und setzt nur noch den Rest. Die Erde bleibt liegen."
+				: offen > 0
 				? teilName + ": §eEs fehlen noch " + zahl(offen) + " Blöcke.§r Er prüft das Material, stellt her, was noch fehlt, und baut dann "
 						+ (innen ? "erst die Hallen an der Mauer, dann die Kirche, jeweils Höhe für Höhe im Kreis herum. Ab Höhe " + turmAb
 								+ " baut er Kirche mit Mittelturm und die Fassadentürme einzeln fertig."
@@ -344,6 +350,7 @@ final class BurgBau {
 		abstiegGeht = null;
 		aufraeumenNachAbstieg = false;
 		sprung = 0;
+		restAnhalten(mc);
 		fallHoeheZurueck();
 		schutz = 0;
 		Erdspur.aktiv(false);
@@ -389,7 +396,7 @@ final class BurgBau {
 			return false;
 		}
 		if (schutz == 0) {
-			if (p.getHealth() > SCHUTZ_AB || schritt != Schritt.BAUEN && schritt != Schritt.AUFRAEUMEN || imMenue()) {
+			if (p.getHealth() > SCHUTZ_AB || schritt != Schritt.BAUEN && schritt != Schritt.REST && schritt != Schritt.AUFRAEUMEN || imMenue()) {
 				return false;
 			}
 			BaritoneRahmen.befehl("stop");
@@ -399,6 +406,7 @@ final class BurgBau {
 				hochTicks = -1;
 			}
 			baut = false;
+			restAnhalten(mc); // den Block versucht er danach nochmal
 			laufFeld = null;
 			innenZiel = null;
 			abstiegGeht = null; // die Erd-Treppe macht er danach weiter
@@ -557,7 +565,7 @@ final class BurgBau {
 			}
 			return;
 		}
-		if ((schritt == Schritt.BAUEN || schritt == Schritt.AUFRAEUMEN) && System.currentTimeMillis() >= naechsteMeldung) {
+		if ((schritt == Schritt.BAUEN || schritt == Schritt.REST || schritt == Schritt.AUFRAEUMEN) && System.currentTimeMillis() >= naechsteMeldung) {
 			fortschrittMelden(mc, p); // alle 5 Minuten: wie viel Prozent fertig, wie lange noch
 		}
 		if (warte > 0) {
@@ -574,6 +582,8 @@ final class BurgBau {
 		}
 		if (schritt == Schritt.BAUEN) {
 			bauen(mc, p);
+		} else if (schritt == Schritt.REST) {
+			restBauen(mc, p);
 		} else if (schritt == Schritt.AUFRAEUMEN) {
 			aufraeumen(mc, p);
 		}
@@ -595,6 +605,11 @@ final class BurgBau {
 			}
 		} else if (z == Zweck.HOLEN_ERDE) {
 			// Erde fürs Gerüst geholt (oder keine da): weiter wie gehabt
+		} else if (z == Zweck.HOLEN_REST) {
+			if (FunkTerminal.anzahl(p, item) == 0) { // nichts bekommen: diese Sorte auslassen
+				leer.add(index);
+				chat(p, "§e" + new ItemStack(item).getHoverName().getString() + " kam nicht aus dem Funk-Terminal§r – diese Blöcke lässt er aus.");
+			}
 		} else if (z == Zweck.HOLEN) {
 			geholt.add(index);
 			int jetzt = FunkTerminal.anzahl(p, item);
@@ -749,7 +764,13 @@ final class BurgBau {
 			Mauerstand.speichern();
 			lochUebersicht(p);
 			mauerNahMachen();
-			vonVorn(mc, p);
+			nurRest = teil == INNEN && offenGesamt(mc) <= REST_BIS;
+			if (nurRest) { // nur noch ein paar Blöcke: die setzt er gleich einzeln (kein Runtersteigen über Erde)
+				turm = -1;
+				felder = ringFelder;
+			} else {
+				vonVorn(mc, p);
+			}
 		}
 		schichtSorten = sortenDerSchicht(y);
 		feldNr = feldAnfang();
@@ -772,6 +793,11 @@ final class BurgBau {
 		ausweichTicks = -1;
 		hochVersucht.clear();
 		vorFeldVergessen();
+		restGemacht = false;
+		if (nurRest) {
+			nurRest = false;
+			restStarten(mc, p);
+		}
 	}
 
 	private boolean enthaeltLava() {
@@ -1046,6 +1072,10 @@ final class BurgBau {
 				restAblegen(mc);
 				return;
 			}
+			if (offenGesamt > 0 && offenGesamt <= REST_BIS && teil == INNEN && !restGemacht) {
+				restStarten(mc, p); // die letzten Blöcke einzeln und direkt setzen
+				return;
+			}
 			if (offenGesamt > 0 && teilBau) {
 				restStellenMelden(mc, p);
 			}
@@ -1058,6 +1088,10 @@ final class BurgBau {
 						+ ". Besorg mehr und klick " + weiterKnopf() + ".");
 			} else if (offenGesamt > 0) {
 				chat(p, "§c" + offenGesamt + " Blöcke gehen auch nach 3 Nachhol-Durchgängen nicht§r – die bitte selbst setzen.");
+			}
+			if (teil == INNEN) { // Innengebäude: kein Runtersteigen über Erde und kein Aufräumen mehr
+				abschnittFertig(mc);
+				return;
 			}
 			if (teilBau) { // steht er noch oben auf einem Turm: erst runter
 				turm = -1;
@@ -1366,7 +1400,7 @@ final class BurgBau {
 		abstiegFehler = 0;
 		abstiegSetzt = 0;
 		BaritoneRahmen.befehl("stop");
-		chat(p, "Er steigt über eine Erd-Treppe runter" + (teil == MAUER ? " auf die Mauer" : "") + " (die Treppe baut er am Ende wieder ab).");
+		chat(p, "Er steigt über eine Erd-Treppe runter" + (teil == MAUER ? " auf die Mauer (die Treppe baut er am Ende wieder ab)." : "."));
 	}
 
 	/**
@@ -1937,10 +1971,333 @@ final class BurgBau {
 		werkzeugIn5 = null;
 	}
 
+	// ---- Innengebäude: die letzten Blöcke einzeln setzen --------------------------------------------
+
+	/** Fehlen höchstens so viele Blöcke, setzt er sie einzeln, statt nochmal alle Höhen durchzugehen. */
+	private static final int REST_BIS = 300;
+	/** Aus dieser Entfernung (Augen bis Nachbarblock) setzt er einen Block. */
+	private static final double REST_REICHWEITE = 4.3;
+	private boolean nurRest, restGemacht;
+	private int restPhase;                  // 0 = nächsten Block suchen, 1 = geht hin, 2 = hat gesetzt und schaut nach
+	private int restRunde, restAnfang, restTicks, restPlatzNr, restErde;
+	private BlockPos restZiel;
+	private int restSorte;
+	private Vec3 restPos;                   // wo er beim Hingehen zuletzt stand (geht es voran?)
+	private List<BlockPos> restPlaetze = List.of();
+	private final java.util.Set<BlockPos> restDurch = new java.util.HashSet<>();         // in dieser Runde schon versucht
+	private final java.util.Set<BlockPos> restUnerreichbar = new java.util.HashSet<>();  // dort kam er nicht hin
+	private final java.util.Set<BlockPos> restSchlecht = new java.util.HashSet<>();      // von dort ging dieser eine Block nicht
+
+	/** Steht hier wirklich die Burg? Mindestens die Hälfte der geladenen Sockel-Blöcke muss stimmen. */
+	private boolean sockelSteht(Minecraft mc) {
+		int da = 0, alle = 0;
+		for (int z = 0; z < plan.l; z += 3) {
+			for (int x = 0; x < plan.w; x += 3) {
+				int i = plan.index(x, plan.sockel - 1, z);
+				int[] w = Burgvorschau.welt(tor, vorne, x + Bauplan.VERSATZ, z + Bauplan.VERSATZ);
+				if (!plan.setzbar(i) || !Burgvorschau.geladen(mc, w[0] >> 4, w[1] >> 4)) {
+					continue;
+				}
+				alle++;
+				if (mc.level.getBlockState(new BlockPos(w[0], tor.getY() + plan.sockel - 1, w[1])).is(plan.zustaende[i].getBlock())) {
+					da++;
+				}
+			}
+		}
+		return alle > 0 && da * 2 >= alle;
+	}
+
+	private void restStarten(Minecraft mc, LocalPlayer p) {
+		BaritoneRahmen.befehl("stop");
+		baut = false;
+		bauGruppe = new ArrayList<>();
+		restGemacht = true;
+		schritt = Schritt.REST;
+		restRunde = 1;
+		restDurch.clear();
+		restUnerreichbar.clear();
+		restPhase = 0;
+		restAnfang = restListe(mc).size();
+		warte = 10;
+		chat(p, "§eJetzt setzt er die letzten " + zahl(restAnfang) + " Blöcke einzeln.§r Die Gerüst-Erde lässt er liegen.");
+	}
+
+	/** Stopp oder Schutz: nichts mehr abbauen, den Block danach neu ansetzen. */
+	private void restAnhalten(Minecraft mc) {
+		if (schritt == Schritt.REST && mc.gameMode != null) {
+			mc.gameMode.stopDestroyBlock();
+		}
+		if (restPhase != 0 && restZiel != null) {
+			restDurch.remove(restZiel);
+		}
+		restPhase = 0;
+	}
+
+	/** Alle Stellen {x, y, z, Sorte} in der Welt, an denen noch etwas fehlt (ohne falsche Blöcke, die rührt er nicht an). */
+	private List<int[]> restListe(Minecraft mc) {
+		List<int[]> l = new ArrayList<>();
+		for (int yy = von; yy <= bis; yy++) {
+			for (int z = 0; z < plan.l; z++) {
+				for (int x = 0; x < plan.w; x++) {
+					int i = plan.index(x, yy, z);
+					if (!plan.setzbar(i) || !gehoert(x, z)) {
+						continue;
+					}
+					int[] w = Burgvorschau.welt(tor, vorne, x + Bauplan.VERSATZ, z + Bauplan.VERSATZ);
+					if (!Burgvorschau.geladen(mc, w[0] >> 4, w[1] >> 4)) {
+						continue;
+					}
+					BlockState ist = mc.level.getBlockState(new BlockPos(w[0], tor.getY() + yy, w[1]));
+					if (!ist.is(plan.zustaende[i].getBlock()) && !falsch(ist, plan.zustaende[i])) {
+						l.add(new int[] { w[0], tor.getY() + yy, w[1], i });
+					}
+				}
+			}
+		}
+		return l;
+	}
+
+	/** Die Seite von ziel, an deren Nachbarn man von diesen Augen aus setzen kann (der nächste). null = keiner in Reichweite. */
+	private static Direction restNachbar(Minecraft mc, BlockPos ziel, Vec3 augen) {
+		Direction beste = null;
+		double besteWeite = REST_REICHWEITE * REST_REICHWEITE;
+		for (Direction d : Direction.values()) {
+			BlockPos n = ziel.relative(d);
+			if (mc.level.getBlockState(n).getCollisionShape(mc.level, n).isEmpty() || mc.level.getBlockEntity(n) != null) {
+				continue;
+			}
+			double weite = new AABB(n).distanceToSqr(augen);
+			if (weite <= besteWeite) {
+				beste = d;
+				besteWeite = weite;
+			}
+		}
+		return beste;
+	}
+
+	/** Plätze, auf denen er stehen und von dort den Block setzen kann: unter freiem Himmel zuerst, dann die nächsten. */
+	private List<BlockPos> restStehplaetze(Minecraft mc, LocalPlayer p, BlockPos ziel) {
+		List<BlockPos> l = new ArrayList<>();
+		for (int dy = -6; dy <= 4; dy++) {
+			for (int dx = -5; dx <= 5; dx++) {
+				for (int dz = -5; dz <= 5; dz++) {
+					BlockPos f = ziel.offset(dx, dy, dz);
+					if (f.equals(ziel) || f.above().equals(ziel) || restUnerreichbar.contains(f) || !frei(mc, f) || !frei(mc, f.above())
+							|| frei(mc, f.below())) {
+						continue;
+					}
+					if (restNachbar(mc, ziel, new Vec3(f.getX() + 0.5, f.getY() + 1.62, f.getZ() + 0.5)) != null) {
+						l.add(f);
+					}
+				}
+			}
+		}
+		Vec3 hier = p.position();
+		l.sort(java.util.Comparator.comparingDouble(
+				(BlockPos f) -> Vec3.atBottomCenterOf(f).distanceTo(hier) + (mc.level.canSeeSky(f) ? 0 : 1000)));
+		return l.size() > 5 ? new ArrayList<>(l.subList(0, 5)) : l;
+	}
+
+	private boolean restInReichweite(Minecraft mc, LocalPlayer p) {
+		return p.onGround() && restNachbar(mc, restZiel, p.getEyePosition()) != null && !p.getBoundingBox().intersects(new AABB(restZiel));
+	}
+
+	private void restBauen(Minecraft mc, LocalPlayer p) {
+		if (mc.gui.screen() != null || mc.gameMode == null) {
+			return;
+		}
+		if (restPhase == 0) {
+			if (!sockelSteht(mc)) { // z. B. wegen Abwesenheit zum Spawn gebracht
+				stoppen(mc, "§cDu bist nicht mehr an der Burg.§r Bauen angehalten. Geh zurück und klick " + weiterKnopf() + ".");
+				return;
+			}
+			if (FunkTerminal.inventarVoll(p)) {
+				platzMachen(mc);
+				return;
+			}
+			restNaechster(mc, p);
+			return;
+		}
+		restTicks++;
+		if (mc.level.getBlockState(restZiel).is(plan.zustaende[restSorte].getBlock()) && (restPhase == 1 || restTicks >= 12)) {
+			BaritoneRahmen.befehl("stop");
+			restPhase = 0; // steht
+			return;
+		}
+		if (restPhase == 2) {
+			if (restTicks >= 12) { // der Server hat ihn nicht angenommen: von woanders versuchen
+				restSchlecht.add(p.blockPosition());
+				restWeiter(null, false);
+			}
+			return;
+		}
+		// Phase 1: hingehen, bis der Block in Reichweite ist. Wo es schon einmal nicht ging, nicht nochmal versuchen.
+		if (restInReichweite(mc, p) && !restSchlecht.contains(p.blockPosition())) {
+			if (restGeht) {
+				restGeht = false;
+				BaritoneRahmen.befehl("stop");
+				warte = 3; // erst stehen bleiben
+				return;
+			}
+			restSetzen(mc, p);
+			return;
+		}
+		if (!restGeht) { // gestoppt, aber doch noch nicht nah genug: weiter zum Stehplatz
+			restWeiter(null, false);
+			return;
+		}
+		if (restTicks % 40 == 0 && !geruestErde(mc, p)) {
+			return; // holt Erde zum Hochbauen, danach geht er weiter
+		}
+		if (restTicks % 200 == 0) { // alle 10 Sekunden: geht es voran?
+			boolean steht = p.position().distanceTo(restPos) < 1;
+			restPos = p.position();
+			if (steht || restTicks > 20 * 180) {
+				restWeiter(restPlaetze.get(restPlatzNr), true);
+			}
+		}
+	}
+
+	private boolean restGeht; // Baritone ist gerade unterwegs zum Stehplatz
+
+	/** Sucht den nächsten fehlenden Block (den nächstgelegenen) und holt, was er dafür braucht. Keiner mehr: Runde fertig. */
+	private void restNaechster(Minecraft mc, LocalPlayer p) {
+		int[] beste = null;
+		double besteWeite = Double.MAX_VALUE;
+		List<int[]> offen = restListe(mc);
+		for (int[] b : offen) {
+			BlockPos pos = new BlockPos(b[0], b[1], b[2]);
+			double weite = Vec3.atCenterOf(pos).distanceTo(p.position());
+			if (weite < besteWeite && !leer.contains(b[3]) && !restDurch.contains(pos)) {
+				beste = b;
+				besteWeite = weite;
+			}
+		}
+		if (beste == null) {
+			if (restRunde < 2 && !restDurch.isEmpty() && !offen.isEmpty()) { // noch einmal alle, die nicht gingen
+				restRunde++;
+				restDurch.clear();
+				restUnerreichbar.clear();
+				return;
+			}
+			restFertig(mc, p, offen.size());
+			return;
+		}
+		index = beste[3];
+		item = plan.zustaende[index].getBlock().asItem();
+		if (FunkTerminal.anzahl(p, item) == 0) {
+			int n = 0;
+			for (int[] b : offen) {
+				n += b[3] == index ? 1 : 0;
+			}
+			zweck = Zweck.HOLEN_REST;
+			terminal.holen(mc, item, Math.min(n, 64));
+			return;
+		}
+		if (!geruestErde(mc, p)) {
+			return;
+		}
+		restZiel = new BlockPos(beste[0], beste[1], beste[2]);
+		restSorte = index;
+		restDurch.add(restZiel);
+		restErde = 0;
+		restSchlecht.clear();
+		restPlaetze = restStehplaetze(mc, p, restZiel);
+		restPlatzNr = -1;
+		restTicks = 0;
+		restPos = p.position();
+		restPhase = 1;
+		restGeht = false;
+		if (restInReichweite(mc, p) && !restSchlecht.contains(p.blockPosition())) {
+			return; // steht schon richtig: nächsten Tick setzen
+		}
+		restWeiter(null, false);
+	}
+
+	/** Zum nächsten Stehplatz für diesen Block. unerreichbar = von "dort" ging es nicht. Keiner mehr: nächster Block. */
+	private void restWeiter(BlockPos dort, boolean unerreichbar) {
+		BaritoneRahmen.befehl("stop");
+		restGeht = false;
+		if (unerreichbar) {
+			restUnerreichbar.add(dort);
+		}
+		do {
+			restPlatzNr++;
+		} while (restPlatzNr < restPlaetze.size() && (restUnerreichbar.contains(restPlaetze.get(restPlatzNr))
+				|| restSchlecht.contains(restPlaetze.get(restPlatzNr))));
+		if (restPlatzNr >= restPlaetze.size()) {
+			restPhase = 0;
+			warte = 5;
+			return;
+		}
+		BlockPos f = restPlaetze.get(restPlatzNr);
+		restPhase = 1;
+		restTicks = 0;
+		restGeht = true;
+		restPos = Minecraft.getInstance().player.position();
+		BaritoneRahmen.befehl("goto " + f.getX() + " " + f.getY() + " " + f.getZ());
+	}
+
+	/** Schaut hin und setzt den Block an seinen Nachbarn. Liegt genau dort Gerüst-Erde, muss nur die eine weg. */
+	private void restSetzen(Minecraft mc, LocalPlayer p) {
+		Direction d = restNachbar(mc, restZiel, p.getEyePosition());
+		Vec3 blick = Vec3.atCenterOf(restZiel).subtract(p.getEyePosition());
+		p.setYRot((float) Math.toDegrees(Math.atan2(-blick.x, blick.z)));
+		p.setXRot((float) -Math.toDegrees(Math.atan2(blick.y, Math.hypot(blick.x, blick.z))));
+		if (mc.level.getBlockState(restZiel).is(Blocks.DIRT)) {
+			if (++restErde > 100) {
+				mc.gameMode.stopDestroyBlock();
+				restPhase = 0; // geht nicht weg
+				return;
+			}
+			mc.gameMode.continueDestroyBlock(restZiel, Direction.UP);
+			return;
+		}
+		Item it = plan.zustaende[restSorte].getBlock().asItem();
+		int slot = -1;
+		for (int s = 0; s < 8; s++) { // Slot 9 (Nummer 8) nie
+			if (p.getInventory().getItem(s).is(it)) {
+				slot = s;
+				break;
+			}
+		}
+		if (slot < 0) {
+			if (FunkTerminal.anzahl(p, it) == 0 || ++restErde > 40) {
+				restPhase = 0; // Material ist weg oder kommt nicht in die Hotbar
+				return;
+			}
+			versorgung.sofortNachlegen(mc, p, it, Versorgung.ERDE_SLOT);
+			warte = 5;
+			return;
+		}
+		Direction seite = d.getOpposite();
+		BlockPos n = restZiel.relative(d);
+		Vec3 klick = Vec3.atCenterOf(n).add(seite.getStepX() * 0.5, seite.getStepY() * 0.5, seite.getStepZ() * 0.5);
+		p.getInventory().setSelectedSlot(slot);
+		mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(klick, seite, n, false));
+		restPhase = 2;
+		restTicks = 0;
+	}
+
+	private void restFertig(Minecraft mc, LocalPlayer p, int offen) {
+		BaritoneRahmen.befehl("stop");
+		restPhase = 0;
+		System.out.println("[Tittow Panel] Rest: " + (restAnfang - offen) + " von " + restAnfang + " Blöcken gesetzt");
+		if (offen > 0) {
+			chat(p, "§e" + (restAnfang - offen) + " von " + restAnfang + " gesetzt.§r Bei den anderen hat es nicht geklappt.");
+			restStellenMelden(mc, p);
+		}
+		abschnittFertig(mc);
+	}
+
 	// ---- Gerüst wieder abbauen ---------------------------------------------------------------------
 
 	/** Nach der letzten Schicht: Erd-Blöcke, die nicht zum Bauplan gehören (Gerüst), wieder abbauen. */
 	private void aufraeumenStarten(Minecraft mc, LocalPlayer p) {
+		if (teil == INNEN) { // die Gerüst-Erde bleibt bei den Innengebäuden liegen
+			abschnittFertig(mc);
+			return;
+		}
 		if (teilBau) {
 			Erdspur.aufraeumen(mc.level); // Stellen vergessen, an denen inzwischen keine Erde mehr steht
 		}

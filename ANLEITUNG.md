@@ -221,7 +221,7 @@ Hallen, die zwei Fassadentürme und der Hof, von Höhe 4 bis Höhe 121 (ca. 59.7
    Blöcken, das nächste Feld liegt immer neben dem letzten). So läuft er oben auf dem, was er gerade gebaut hat, weiter und
    braucht kaum Gerüst-Erde.
    - Zuerst die **Hallen an der Mauer** (West-, Nord- und Ostflügel, dazu die kleinen Bauten am Tor), bis ganz oben.
-   - Dann geht er über eine Erd-Treppe runter und baut die **Kirche mit den Fassadentürmen** bis Höhe 49.
+   - Dann geht er über eine Erd-Treppe runter (die Erde bleibt liegen) und baut die **Kirche mit den Fassadentürmen** bis Höhe 49.
    - Der **Lava-Brunnen** vor dem Tor und die **8 Laternen-Pfosten** drumherum sind aus dem Bauplan raus (seit
      28.11.2026). Der Platz bleibt frei, der Weg im Boden bleibt. Was davon schon stand, lässt der Bot stehen.
    Vorher baute er jede Höhe über die ganze Fläche und musste dabei jedes Mal über den leeren Hof zwischen Hallen und Kirche.
@@ -230,8 +230,15 @@ Hallen, die zwei Fassadentürme und der Hof, von Höhe 4 bis Höhe 121 (ca. 59.7
    Fassadentürme** (bis Höhe 76). Er baut **einen Teil komplett bis oben** und steigt dabei mit.
    Danach geht er über eine **Erd-Treppe** bis auf Höhe 50 runter und baut den nächsten Teil.
    Springen gibt es innen nicht, weil es keine Mauer zum Landen gibt.
-4. **Nachholen und Aufräumen:** Wie bei der Mauer: übersprungene Stellen bis zu 3 Mal nachholen, dann die Gerüst-Erde abbauen.
+4. **Nachholen und Rest:** Übersprungene Stellen holt er bis zu 3 Mal nach. Fehlen dann noch **höchstens 300 Blöcke**, setzt er
+   sie **einzeln und direkt**: Er geht so nah hin, dass er sie erreicht (auch wenn rundherum schon alles zu ist), und setzt
+   jeden Block an seinen Nachbarn. Dafür versucht er je Block bis zu 5 Plätze und das Ganze 2 Mal.
    Fehlt danach noch etwas, stehen die ersten 12 Stellen mit X Y Z im Chat.
+   - Die **Gerüst-Erde baut er innen nicht mehr ab**, die bleibt liegen. Nur wo genau auf einer fehlenden Stelle Erde liegt,
+     nimmt er diese weg. Am Ende bleibt er stehen, wo er gerade ist.
+   - Fehlen schon beim Klick auf **„Innen weiter“** nur noch höchstens 300 Blöcke, macht er **gleich nur noch diesen Rest**.
+   - **Nur an der Burg starten:** Bist du zu weit weg oder in einer anderen Welt (z. B. am Spawn), startet er nicht. Bringt dich
+     der Server beim Rest wegen Abwesenheit zum Spawn, hält er an.
 
 - **Anhalten:** Numpad 8 und **„Bauen: Stopp“**. Weiter geht es mit **„Innen weiter“**: Was schon steht, überspringt er.
 - Schutz bei wenig Leben, Funk-Terminal, Gerüst-Erde und Fortschritt alle 5 Minuten funktionieren genauso wie bei der Mauer.

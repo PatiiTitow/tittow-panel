@@ -266,6 +266,11 @@ public final class Burgvorschau {
 	}
 
 	/** Ist die ganze Sockel-Fläche geladen? (Nicht geladene Stellen würden sonst als "fehlt noch" zählen.) */
+	/** Ist dieser Chunk wirklich geladen? (level.hasChunk sagt im Client immer ja.) */
+	static boolean geladen(Minecraft mc, int cx, int cz) {
+		return mc.level.getChunkSource().getChunk(cx, cz, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) != null;
+	}
+
 	private boolean sockelGeladen(Minecraft mc) {
 		Bauplan plan = Bauplan.laden();
 		if (plan == null || mc.level == null) {
@@ -275,7 +280,7 @@ public final class Burgvorschau {
 		int[] b = welt(tor, vorne, Bauplan.VERSATZ + plan.w - 1, Bauplan.VERSATZ + plan.l - 1);
 		for (int cx = Math.min(a[0], b[0]) >> 4; cx <= Math.max(a[0], b[0]) >> 4; cx++) {
 			for (int cz = Math.min(a[1], b[1]) >> 4; cz <= Math.max(a[1], b[1]) >> 4; cz++) {
-				if (!mc.level.hasChunk(cx, cz)) {
+				if (!geladen(mc, cx, cz)) {
 					return false;
 				}
 			}
