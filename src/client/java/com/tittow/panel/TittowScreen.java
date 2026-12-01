@@ -18,14 +18,13 @@ public final class TittowScreen extends Screen {
 	private final Bereich bereich;
 	private final Hell hell;
 	private final Kisten kisten;
-	private final Burgvorschau burg;
 	private final BetonFarm beton;
 	private final AutoSchlagen schlagen;
 	private Button botKnopf;
 	private String meldung = "";
 	private String stelle = "";
 
-	public TittowScreen(BotLogik bot, Bereich bereich, Hell hell, Kisten kisten, Burgvorschau burg, BetonFarm beton,
+	public TittowScreen(BotLogik bot, Bereich bereich, Hell hell, Kisten kisten, BetonFarm beton,
 			AutoSchlagen schlagen) {
 		super(Component.literal("Tittow Panel"));
 		this.beton = beton;
@@ -34,7 +33,6 @@ public final class TittowScreen extends Screen {
 		this.bereich = bereich;
 		this.hell = hell;
 		this.kisten = kisten;
-		this.burg = burg;
 	}
 
 	@Override
@@ -90,51 +88,12 @@ public final class TittowScreen extends Screen {
 			meldung = bereich.werfen ? "Inventar voll: wirft Power Orbs, Scrolls und Enderperlen zu den Mobs." : "Wirft nichts mehr.";
 		}).pos(mitte + 2, y).size(98, 20).build());
 		y += 22;
-		// (Schließen geht mit Esc, der Platz gehört der Burg-Vorschau)
-		Button linienKnopf = this.addRenderableWidget(Button.builder(linienText(), b -> {
-			meldung = burg.linienUmschalten();
-			b.setMessage(linienText());
-		}).pos(mitte - 100, y).size(98, 20).build());
 		this.addRenderableWidget(Button.builder(weiteText(), b -> {
 			meldung = kisten.weiteUmschalten(this.minecraft);
 			b.setMessage(weiteText());
-		}).pos(mitte + 2, y).size(98, 20).build());
-		y += 22;
-		this.addRenderableWidget(Button.builder(setzenText(), b -> {
-			meldung = burg.setzen(this.minecraft);
-			b.setMessage(setzenText());
-			linienKnopf.setMessage(linienText());
 		}).pos(mitte - 100, y).size(98, 20).build());
-		this.addRenderableWidget(Button.builder(ebnenText(), b -> {
-			meldung = burg.ebnenUmschalten(this.minecraft);
-			b.setMessage(ebnenText());
-			if (burg.ebnetGerade()) {
-				this.onClose(); // Fenster zu, damit Baritone sofort loslegt
-			}
-		}).pos(mitte + 2, y).size(98, 20).build());
-		y += 22;
-		this.addRenderableWidget(Button.builder(materialText(), b -> {
-			if (burg.herstelltGerade()) {
-				meldung = burg.herstellenUmschalten(this.minecraft); // stoppt das Herstellen
-				b.setMessage(materialText());
-				return;
-			}
-			meldung = burg.materialPruefen(this.minecraft);
-			if (meldung.startsWith("Prüfe")) {
-				this.onClose(); // Fenster zu, damit sich das Funk-Terminal öffnen kann
-			}
-		}).pos(mitte - 100, y).size(98, 20).build()); // (der Sockel ist fertig, „Sockel bauen“ gibt es nicht mehr)
-		this.addRenderableWidget(Button.builder(mauerText(), b -> {
-			if (!burg.bautGerade()) {
-				beton.aus(this.minecraft, null); // nicht gleichzeitig klicken und bauen
-				schlagen.aus(this.minecraft, null);
-			}
-			meldung = burg.mauerUmschalten(this.minecraft);
-			b.setMessage(mauerText());
-			if (burg.bautGerade()) {
-				this.onClose(); // Fenster zu, damit er sofort loslegt
-			}
-		}).pos(mitte + 2, y).size(98, 20).build());
+		this.addRenderableWidget(Button.builder(Component.literal("Schließen"), b -> this.onClose())
+				.pos(mitte + 2, y).size(98, 20).build());
 		y += 22;
 		this.addRenderableWidget(Button.builder(betonText(), b -> {
 			schlagen.aus(this.minecraft, null); // nicht beides gleichzeitig
@@ -160,32 +119,6 @@ public final class TittowScreen extends Screen {
 
 	private Component schlagenText() {
 		return Component.literal(schlagen.istAn() ? "Schlagen: AN (Num 7)" : "Schlagen: AUS (Num 7)");
-	}
-
-	private Component materialText() {
-		return Component.literal(burg.herstelltGerade() ? "Herstellen: Stopp" : "Material prüfen");
-	}
-
-	private Component mauerText() {
-		if (burg.bautGerade()) {
-			return Component.literal("Bauen: Stopp");
-		}
-		return Component.literal(burg.innenOffen() ? "Innen weiter" : "Innen bauen");
-	}
-
-	private Component linienText() {
-		return Component.literal(burg.linienAn() ? "Burg-Linien: AN" : "Burg-Linien: AUS");
-	}
-
-	private Component setzenText() {
-		return Component.literal(burg.istAn() ? "Burg neu setzen" : "Burg hier setzen");
-	}
-
-	private Component ebnenText() {
-		if (burg.ebnetGerade()) {
-			return Component.literal("Ebnen: Stopp");
-		}
-		return Component.literal(burg.ebnenOffen() ? "Ebnen weiter" : "Platz ebnen");
 	}
 
 	private Component hellText() {
@@ -252,10 +185,10 @@ public final class TittowScreen extends Screen {
 		graphics.centeredText(this.font, "Kills: " + bot.kills() + "   |   " + stelle, mitte, y + 40, GRAU);
 		// unten eine Zeile: die letzte Meldung, sonst der Hinweis
 		if (!meldung.isEmpty()) {
-			graphics.centeredText(this.font, meldung, mitte, this.height / 2 + 124, GRUEN);
+			graphics.centeredText(this.font, meldung, mitte, this.height / 2 + 80, GRUEN);
 		} else {
-			graphics.centeredText(this.font, "Ecken in beliebiger Reihenfolge setzen (L = 6 Ecken). Schließen mit Esc. Nur für die eigene Welt!",
-					mitte, this.height / 2 + 124, GRAU);
+			graphics.centeredText(this.font, "Ecken in beliebiger Reihenfolge setzen (L = 6 Ecken). Nur für die eigene Welt!",
+					mitte, this.height / 2 + 80, GRAU);
 		}
 		karteZeichnen(graphics, mitte + 112, this.height / 2 - 60);
 	}

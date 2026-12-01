@@ -41,19 +41,6 @@ public final class Bereich {
 	public int kistenWeite = 16; // wie weit die Kisten-Anzeige sucht (Chunks)
 	public boolean werfen = true; // Enderperlen, Schriftrollen und Augen zu den Mobs werfen
 	public List<String> geoeffneteKisten = new ArrayList<>(); // schon geöffnete Kisten ("Dimension x y z" bzw. "lore UUID")
-	// Burg-Vorschau, damit sie nach dem Neu-Joinen wieder da ist
-	public int[] burgTor;          // Tor-Mitte x y z, null = keine Burg platziert
-	public String burgRichtung;    // "north", "south", "east", "west"
-	public String burgWelt;        // Server-Adresse bzw. Einzelspieler-Welt + Dimension
-	public boolean burgEbnen;      // Ebnen war gestartet und ist noch nicht fertig
-	public boolean burgLinienAus;  // grüne Linien ausgeblendet (die Stelle bleibt trotzdem gespeichert)
-	public int burgStreifen;       // beim Ebnen: an welchem Streifen er gerade ist (für "Ebnen weiter")
-	public int burgBauAbschnitt;   // Burg bauen: welcher Abschnitt dran ist (0 = Sockel)
-	public boolean burgBauen;      // Bauen wurde gestartet und die Burg ist noch nicht fertig
-	public boolean burgInnen;      // Innengebäude: Bauen wurde gestartet und ist noch nicht fertig
-	public int burgBauSchicht;    // Burg bauen: an welcher Höhe (ab Fußhöhe) er zuletzt gebaut hat
-	public Map<String, Integer> burgStartInventar; // was beim Start des Ebnens im Inventar war (bleibt drin)
-	public List<int[]> burgFalsche = new ArrayList<>(); // falsche Blöcke an Burg-Stellen (Welt x y z), bis sie weg sind
 
 	public static Bereich laden() {
 		try {
@@ -66,9 +53,6 @@ public final class Bereich {
 						}
 						if (b.geoeffneteKisten == null) {
 							b.geoeffneteKisten = new ArrayList<>();
-						}
-						if (b.burgFalsche == null) {
-							b.burgFalsche = new ArrayList<>();
 						}
 						return b;
 					}
